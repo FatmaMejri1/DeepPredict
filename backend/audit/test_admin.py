@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 from django.contrib import admin
@@ -51,6 +51,11 @@ class AuditedAdminTests(TestCase):
         metric_admin.save_model(self.request, metric, None, False)
         metric.source = "changed"
         metric_admin.save_model(self.request, metric, None, True)
+        create_event = AuditLog.objects.get(resource_type="Metric", action=ActionType.CREATE)
+        update_event = AuditLog.objects.get(resource_type="Metric", action=ActionType.UPDATE)
+        AuditLog.objects.filter(pk=create_event.pk).update(
+            timestamp=update_event.timestamp - timedelta(seconds=1)
+        )
         self.assertEqual(
             list(AuditLog.objects.filter(resource_type="Metric").values_list("action", flat=True)),
             [ActionType.UPDATE, ActionType.CREATE],

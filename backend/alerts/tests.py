@@ -48,6 +48,7 @@ class AlertPredictionServiceTests(TestCase):
         )
         self.drive = Resource.objects.create(
             name="Test drive", identifier="ALERT-DRIVE", resource_type=ResourceType.DISK,
+            attributes={"drive_model": "ST12000NM0007"},
         )
         for n in range(20):
             Metric.objects.create(resource=self.drive, timestamp=day(n), values={"smart_5_raw": n})

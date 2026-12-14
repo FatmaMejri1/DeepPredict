@@ -12,9 +12,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsITProOrSysAdmin
+from accounts.permissions import IsITProOrSysAdmin, IsSysAdmin
 from audit.models import ActionType
 from audit.services import log_action
+from dashboard.benchmark import load_benchmark_snapshot
 from dashboard.queries import (
     chart_data,
     disks_with_latest,
@@ -316,7 +317,7 @@ class DriveTimelineAPIView(APIView):
 
 
 class MLModelListAPIView(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsSysAdmin]
 
     def get(self, request):
         cards = model_cards()
@@ -339,6 +340,20 @@ class MLModelListAPIView(APIView):
                 "evaluation_metrics": obj.evaluation_metrics,
             })
         return Response(output)
+
+
+class MLModelBenchmarkAPIView(APIView):
+    """Expose the recorded benchmark snapshot to SYSADMIN users only."""
+    permission_classes = [IsSysAdmin]
+
+    def get(self, request):
+        try:
+            return Response(load_benchmark_snapshot())
+        except (OSError, json.JSONDecodeError):
+            return Response(
+                {"detail": "Recorded benchmark data is unavailable."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
 
 
 class TelemetryValidateAPIView(APIView):
@@ -373,9 +388,14 @@ class TelemetryValidateAPIView(APIView):
         # Call AI service validation if available, or fall back to local validation logic
         try:
             import urllib.request
-            from predictions.inference_client import INFERENCE_SERVICE_URL
+            from predictions.inference_client import (
+                INFERENCE_SERVICE_URL,
+                _validate_service_url,
+            )
 
-            url = INFERENCE_SERVICE_URL.rstrip("/") + "/validate"
+            prediction_url = _validate_service_url(INFERENCE_SERVICE_URL)
+            service_root = prediction_url[: -len("/predict")]
+            url = f"{service_root}/validate"
             payload = json.dumps({"readings": readings}).encode("utf-8")
             req = urllib.request.Request(
                 url,
@@ -383,7 +403,8 @@ class TelemetryValidateAPIView(APIView):
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=10) as resp:
+            # Derived from a validated deployment URL, never request-controlled.
+            with urllib.request.urlopen(req, timeout=10) as resp:  # nosec B310
                 report = json.loads(resp.read().decode("utf-8"))
                 return Response(report)
         except Exception:

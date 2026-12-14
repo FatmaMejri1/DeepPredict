@@ -12,6 +12,10 @@ os.environ["DB_ENGINE"] = "sqlite"
 
 from .settings import *  # noqa: F403,E402
 
+# The isolated test server uses HTTP on localhost; production HTTPS redirects
+# must not turn API test requests into 301 responses.
+SECURE_SSL_REDIRECT = False
+
 
 DATABASES = copy.deepcopy(DATABASES)  # noqa: F405
 if DATABASES["default"]["ENGINE"] != "django.db.backends.sqlite3":

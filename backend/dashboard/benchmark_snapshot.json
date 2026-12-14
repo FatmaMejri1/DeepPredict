@@ -1,0 +1,54 @@
+{
+  "predictive": {
+    "protocol": "5-fold cross-validation grouped by drive; 189 evaluable failed drives",
+    "dataset_drives": 18652,
+    "failed_drives": 274,
+    "evaluated_failed_drives": 189,
+    "window_count": 1031533,
+    "positive_windows": 419,
+    "pr_auc_source": "ai-service/notebooks/08_cross_validation.ipynb cells 2 and 7 saved out-of-fold results (failure-risk model)",
+    "models": [
+      {
+        "model_type": "FAILURE_PREDICTION",
+        "name": "Disk failure risk",
+        "version": "gru-ae-v1",
+        "architecture": "GRU",
+        "pr_auc": 0.052,
+        "pr_auc_unit": "14-day prediction windows",
+        "operating_points": [
+          {"label": "MEDIUM", "threshold": 0.4107794165611267, "recall": 0.746031746031746, "false_positive_rate": 0.030039181541140617},
+          {"label": "HIGH", "threshold": 0.7806898355484009, "recall": 0.5502645502645502, "false_positive_rate": 0.01001306051371354},
+          {"label": "CRITICAL", "threshold": 0.8836058974266052, "recall": 0.349206349206349, "false_positive_rate": 0.00500653025685677}
+        ],
+        "source": "ai-service/notebooks/08_cross_validation.ipynb cells 2 and 7; ai-service/models/config.json evaluation and thresholds"
+      },
+      {
+        "model_type": "ANOMALY_DETECTION",
+        "name": "Disk anomaly",
+        "version": "gru-ae-v1",
+        "architecture": "LSTM_AUTOENCODER",
+        "operating_points": [
+          {"label": "ANOMALY", "threshold": 1.6137256622314453, "recall": 0.13756613756613756, "false_positive_rate": 0.01001306051371354}
+        ],
+        "source": "ai-service/models/config.json evaluation and thresholds"
+      }
+    ]
+  },
+  "system_performance": {
+    "kind": "historical_api_read_load",
+    "source": "evidence/performance/locust_report.html",
+    "start_utc": "2026-11-19T08:09:39Z",
+    "finish_utc": "2026-11-19T08:10:38Z",
+    "duration_seconds": 59,
+    "peak_users": 20,
+    "request_count": 1723,
+    "failure_count": 0,
+    "average_response_ms": 43.76483372086551,
+    "p95_response_ms": 83,
+    "requests_per_second": 29.01966879099589,
+    "target_environment": null,
+    "inference_latency_measured": false,
+    "cpu_ram_measured": false,
+    "caveat": "Historical read-load results only. The run environment is not recorded and its request mix includes API documentation and admin checks absent from the current Locust workload; do not treat it as a current deployment or inference benchmark."
+  }
+}
