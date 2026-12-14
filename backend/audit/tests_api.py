@@ -1,7 +1,9 @@
+from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
+from unittest.mock import patch
 
 from accounts.models import Role
 from audit.models import ActionType, AuditLog
@@ -39,8 +41,12 @@ class AuditLogAPITests(APITestCase):
         )
 
     def test_sysadmin_can_read_safe_fields_only_and_endpoint_is_read_only(self):
-        self.create_log(user=self.sysadmin, resource_id="resource-1")
-        self.create_log(username="deleted-account", action=ActionType.DELETE)
+        earlier = timezone.now() - timedelta(seconds=1)
+        later = timezone.now()
+        with patch("django.db.models.fields.timezone.now", return_value=earlier):
+            self.create_log(user=self.sysadmin, resource_id="resource-1")
+        with patch("django.db.models.fields.timezone.now", return_value=later):
+            self.create_log(username="deleted-account", action=ActionType.DELETE)
         self.client.force_authenticate(self.sysadmin)
 
         response = self.client.get(self.url)

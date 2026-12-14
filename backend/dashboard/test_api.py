@@ -12,6 +12,7 @@ from rest_framework.test import APIClient
 from accounts.models import Role
 from alerts.models import Alert, AlertSeverity, AlertStatus, AlertType
 from audit.models import ActionType, AuditLog
+from dashboard.benchmark import load_benchmark_snapshot
 from infrastructure.models import Resource, ResourceType, Status
 from ml_models.models import MLModelVersion, ModelType
 from monitoring.models import Metric
@@ -115,6 +116,7 @@ class DashboardAPITests(TestCase):
             name=f"Prediction target {identifier}",
             identifier=identifier,
             resource_type=ResourceType.DISK,
+            attributes={"drive_model": "ST12000NM0007"},
         )
         if with_history:
             now = datetime.now(timezone.utc)
@@ -470,6 +472,7 @@ class DashboardAPITests(TestCase):
 
     def test_drive_prediction_history_returns_latest_twenty_with_model_context(self):
         self.client.force_authenticate(user=self.operator)
+        earlier_prediction = Prediction.objects.get(resource=self.disk)
         anomaly = Prediction.objects.create(
             resource=self.disk,
             model_version=self.ano_model,
@@ -477,6 +480,9 @@ class DashboardAPITests(TestCase):
             is_anomalous=True,
             window_start=self.metric.timestamp - timedelta(days=13),
             window_end=self.metric.timestamp,
+        )
+        Prediction.objects.filter(pk=earlier_prediction.pk).update(
+            created_at=anomaly.created_at - timedelta(seconds=1)
         )
 
         response = self.client.get(f"/api/drives/{self.disk.id}/predictions/")
@@ -799,11 +805,46 @@ class DashboardAPITests(TestCase):
         self.assertEqual(unknown_response.status_code, status.HTTP_404_NOT_FOUND)
         self.assertEqual(invalid_id_response.status_code, status.HTTP_404_NOT_FOUND)
 
-    def test_ml_models_list(self):
-        self.client.force_authenticate(user=self.operator)
-        resp = self.client.get("/api/ml-models/")
-        self.assertEqual(resp.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(resp.data), 2)
+    def test_ml_models_and_benchmark_are_sysadmin_only(self):
+        for endpoint in ("/api/ml-models/", "/api/ml-models/benchmark/"):
+            with self.subTest(endpoint=endpoint, role="operator"):
+                self.client.force_authenticate(user=self.operator)
+                self.assertEqual(self.client.get(endpoint).status_code, status.HTTP_403_FORBIDDEN)
+            with self.subTest(endpoint=endpoint, role="IT_PRO"):
+                self.client.force_authenticate(user=self.it_pro)
+                self.assertEqual(self.client.get(endpoint).status_code, status.HTTP_403_FORBIDDEN)
+            with self.subTest(endpoint=endpoint, role="SYSADMIN"):
+                self.client.force_authenticate(user=self.sysadmin)
+                self.assertEqual(self.client.get(endpoint).status_code, status.HTTP_200_OK)
+
+    def test_ml_models_and_benchmark_require_authentication(self):
+        for endpoint in ("/api/ml-models/", "/api/ml-models/benchmark/"):
+            with self.subTest(endpoint=endpoint):
+                self.client.force_authenticate(user=None)
+                self.assertEqual(self.client.get(endpoint).status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_benchmark_endpoint_returns_snapshot_structure(self):
+        self.client.force_authenticate(user=self.sysadmin)
+
+        response = self.client.get("/api/ml-models/benchmark/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data, load_benchmark_snapshot())
+        self.assertEqual(set(response.data), {"predictive", "system_performance"})
+        self.assertIsInstance(response.data["predictive"]["models"], list)
+        self.assertEqual(len(response.data["predictive"]["models"]), 2)
+        self.assertEqual(
+            {model["model_type"] for model in response.data["predictive"]["models"]},
+            {"FAILURE_PREDICTION", "ANOMALY_DETECTION"},
+        )
+        anomaly = next(
+            model for model in response.data["predictive"]["models"]
+            if model["model_type"] == "ANOMALY_DETECTION"
+        )
+        self.assertNotIn("pr_auc", anomaly)
+        self.assertIn("kind", response.data["system_performance"])
+        self.assertIn("caveat", response.data["system_performance"])
+        self.assertFalse(response.data["system_performance"]["inference_latency_measured"])
 
     def test_ml_models_api_exposes_evaluation_protocol_rows_and_thresholds(self):
         self.risk_model.evaluation_metrics = {
@@ -819,7 +860,7 @@ class DashboardAPITests(TestCase):
             "results": {"healthy_drives_flagged": 0.02, "failed_drives_detected": 0.14},
         }
         self.ano_model.save(update_fields=["evaluation_metrics"])
-        self.client.force_authenticate(user=self.operator)
+        self.client.force_authenticate(user=self.sysadmin)
 
         response = self.client.get("/api/ml-models/")
 
@@ -1056,7 +1097,8 @@ class DashboardAPITests(TestCase):
     @patch("predictions.services.inference_client.predict")
     def test_prediction_api_audit_records_authenticated_actor(self, predict):
         drive = Resource.objects.create(
-            name="Prediction audit drive", identifier="PRED-AUDIT", resource_type=ResourceType.DISK
+            name="Prediction audit drive", identifier="PRED-AUDIT", resource_type=ResourceType.DISK,
+            attributes={"drive_model": "ST12000NM0007"},
         )
         now = datetime.now(timezone.utc)
         for days_back in range(20):
