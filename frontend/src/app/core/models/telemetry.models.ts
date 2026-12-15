@@ -26,5 +26,9 @@ export interface TelemetryUploadResponse {
   status: string;
   ingested_readings: number;
   drives_affected: string[];
+  resources_affected?: Array<{
+    resource_id: string;
+    identifier: string;
+  }>;
   error?: string;
 }

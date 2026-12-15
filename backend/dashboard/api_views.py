@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import math
 from datetime import datetime, timezone as dt_timezone
 
 from django.db import transaction
@@ -57,6 +58,14 @@ class StandardResultsSetPagination(PageNumberPagination):
         if page_number < 1:
             return 1
         return min(page_number, paginator.num_pages)
+
+
+def parse_telemetry_timestamp(value):
+    date_text = str(value).strip()
+    if "T" in date_text:
+        timestamp = datetime.fromisoformat(date_text.replace("Z", "+00:00"))
+        return timestamp if timestamp.tzinfo else timestamp.replace(tzinfo=dt_timezone.utc)
+    return datetime.strptime(date_text, "%Y-%m-%d").replace(tzinfo=dt_timezone.utc)
 
 
 class DashboardSummaryAPIView(APIView):
@@ -475,23 +484,84 @@ class TelemetryUploadAPIView(APIView):
                 decoded = uploaded.read().decode("utf-8")
                 if uploaded.name.endswith(".json"):
                     parsed = json.loads(decoded)
-                    readings = parsed if isinstance(parsed, list) else parsed.get("readings", [])
+                    if isinstance(parsed, list):
+                        readings = parsed
+                    elif isinstance(parsed, dict):
+                        readings = parsed.get("readings", [])
+                    else:
+                        return Response(
+                            {"error": "The uploaded JSON must contain a list of readings."},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
                 else:
                     reader = csv.DictReader(io.StringIO(decoded))
                     readings = [dict(row) for row in reader]
-            except Exception as e:
-                return Response({"error": f"Failed to parse file: {e}"}, status=status.HTTP_400_BAD_REQUEST)
+            except (UnicodeDecodeError, json.JSONDecodeError, csv.Error):
+                return Response(
+                    {"error": "The uploaded file could not be parsed as UTF-8 CSV or JSON."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
         elif "readings" in request.data:
             readings = request.data.get("readings", [])
 
-        if not readings:
+        if not isinstance(readings, list) or not readings:
             return Response({"error": "No readings provided."}, status=status.HTTP_400_BAD_REQUEST)
 
         default_resource_id = request.data.get("resource_id")
+        prepared_readings = []
+        row_errors = []
+        for row_number, reading in enumerate(readings, start=1):
+            if not isinstance(reading, dict):
+                row_errors.append(f"Row {row_number}: expected a reading object.")
+                continue
+
+            serial_value = reading.get("serial_number") or reading.get("identifier")
+            serial = str(serial_value).strip() if serial_value is not None else None
+            if not serial and not default_resource_id:
+                row_errors.append(f"Row {row_number}: a drive identifier is required.")
+
+            raw_date = reading.get("date") or reading.get("timestamp")
+            try:
+                timestamp = parse_telemetry_timestamp(raw_date)
+            except (TypeError, ValueError, OverflowError):
+                row_errors.append(f"Row {row_number}: provide a valid date or timestamp.")
+                continue
+
+            values = {}
+            has_smart_value = False
+            for key, value in reading.items():
+                if not isinstance(key, str) or not key.startswith("smart_"):
+                    continue
+                if value is None or (isinstance(value, str) and not value.strip()):
+                    values[key] = 0.0
+                    continue
+                try:
+                    numeric_value = float(value)
+                except (TypeError, ValueError):
+                    row_errors.append(f"Row {row_number}: {key} must be numeric.")
+                    continue
+                if not math.isfinite(numeric_value):
+                    row_errors.append(f"Row {row_number}: {key} must be a finite number.")
+                    continue
+                values[key] = numeric_value
+                has_smart_value = True
+
+            if not has_smart_value:
+                row_errors.append(f"Row {row_number}: at least one SMART reading is required.")
+            prepared_readings.append((reading, serial, timestamp, values))
+
+        if row_errors:
+            details = row_errors[:10]
+            error = "Invalid telemetry data: " + "; ".join(details)
+            if len(row_errors) > len(details):
+                error += f"; and {len(row_errors) - len(details)} more issue(s)."
+            return Response(
+                {"error": error, "details": details},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         serials = {
-            r.get("serial_number") or r.get("identifier")
-            for r in readings
-            if r.get("serial_number") or r.get("identifier")
+            serial for _, serial, _, _ in prepared_readings if serial
         }
         matching_resources = Resource.objects.filter(identifier__in=serials)
         operational_ids = operational_resources(matching_resources).values("pk")
@@ -513,10 +583,10 @@ class TelemetryUploadAPIView(APIView):
 
         created_count = 0
         updated_drives = set()
+        affected_resources = {}
 
         with transaction.atomic():
-            for r in readings:
-                serial = r.get("serial_number") or r.get("identifier")
+            for r, serial, ts, values in prepared_readings:
                 res = None
                 if serial:
                     res = operational_resources(
@@ -548,44 +618,38 @@ class TelemetryUploadAPIView(APIView):
                 if not res:
                     continue
 
-                updated_drives.add(res.identifier)
-
-                raw_date = r.get("date") or r.get("timestamp")
-                if not raw_date:
-                    continue
-
-                if "T" in str(raw_date):
-                    ts = datetime.fromisoformat(str(raw_date).replace("Z", "+00:00"))
-                else:
-                    ts = datetime.strptime(str(raw_date), "%Y-%m-%d").replace(tzinfo=dt_timezone.utc)
-
-                values = {}
-                for k, v in r.items():
-                    if k.startswith("smart_"):
-                        try:
-                            values[k] = float(v) if v is not None and v != "" else 0.0
-                        except (ValueError, TypeError):
-                            pass
-
                 Metric.objects.update_or_create(
                     resource=res,
                     timestamp=ts,
                     defaults={"values": values, "source": "API_UPLOAD"},
                 )
                 created_count += 1
+                updated_drives.add(res.identifier)
+                affected_resources[str(res.pk)] = {
+                    "resource_id": str(res.pk),
+                    "identifier": res.identifier,
+                }
 
             log_action(
                 user=request.user,
                 action=ActionType.TELEMETRY_UPLOAD,
                 resource_type="Telemetry",
-                details={"action": "telemetry_upload", "readings_count": created_count, "drives": list(updated_drives)},
+                details={
+                    "action": "telemetry_upload",
+                    "readings_count": created_count,
+                    "drives": sorted(updated_drives),
+                },
                 request=request,
             )
 
         return Response({
             "status": "success",
             "ingested_readings": created_count,
-            "drives_affected": list(updated_drives),
+            "drives_affected": sorted(updated_drives),
+            "resources_affected": sorted(
+                affected_resources.values(),
+                key=lambda resource: resource["identifier"],
+            ),
         })
 
 
@@ -626,9 +690,11 @@ class PredictionRunAPIView(APIView):
                 preds = predict_resource(target, actor=request.user, request=request, source="api")
                 if preds:
                     risk_pred, ano_pred = preds
+                    target.refresh_from_db(fields=["status"])
                     scored.append({
                         "resource_id": str(target.id),
                         "identifier": target.identifier,
+                        "health_status": target.status,
                         "risk_score": risk_pred.score,
                         "risk_level": risk_pred.risk_level,
                         "is_anomalous": ano_pred.is_anomalous,

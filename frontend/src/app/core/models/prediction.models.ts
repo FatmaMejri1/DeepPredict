@@ -1,6 +1,7 @@
 export interface ScoredPredictionItem {
   resource_id: string;
   identifier: string;
+  health_status?: 'HEALTHY' | 'WARNING' | 'HIGH_RISK';
   risk_score: number;
   risk_level: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
   is_anomalous: boolean;
@@ -12,7 +13,7 @@ export interface ScoredPredictionItem {
 export interface PredictionErrorItem {
   resource_id: string;
   identifier: string;
-  code: 'no_new_prediction' | 'insufficient_history' | 'inference_error' | 'internal_error';
+  code: 'no_new_prediction' | 'insufficient_history' | 'model_compatibility_error' | 'inference_error' | 'internal_error';
   error: string;
 }
 

@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 from urllib.error import URLError
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
 from django.test import TestCase
 from rest_framework import status
@@ -910,6 +911,52 @@ class DashboardAPITests(TestCase):
         self.assertEqual(upload_log.resource_type, "Telemetry")
         self.assertEqual(upload_log.details["readings_count"], 1)
 
+    def test_csv_upload_returns_persisted_resource_ids_for_prediction(self):
+        self.client.force_authenticate(user=self.it_pro)
+        csv_file = SimpleUploadedFile(
+            "telemetry.csv",
+            (
+                "serial_number,model,date,smart_5_raw\n"
+                "CSV-UPLOAD-001,ST12000NM0007,2026-11-01,3\n"
+                "CSV-UPLOAD-001,ST12000NM0007,2026-11-02,4\n"
+            ).encode("utf-8"),
+            content_type="text/csv",
+        )
+
+        response = self.client.post(
+            "/api/telemetry/upload/",
+            {"file": csv_file},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        drive = Resource.objects.get(identifier="CSV-UPLOAD-001")
+        self.assertEqual(response.data["ingested_readings"], 2)
+        self.assertEqual(response.data["resources_affected"], [{
+            "resource_id": str(drive.pk),
+            "identifier": drive.identifier,
+        }])
+        self.assertEqual(Metric.objects.filter(resource=drive).count(), 2)
+
+    def test_invalid_csv_rows_fail_without_creating_resources_or_metrics(self):
+        self.client.force_authenticate(user=self.it_pro)
+        csv_file = SimpleUploadedFile(
+            "invalid.csv",
+            b"serial_number,smart_5_raw\nINVALID-CSV-001,3\n",
+            content_type="text/csv",
+        )
+
+        response = self.client.post(
+            "/api/telemetry/upload/",
+            {"file": csv_file},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("valid date or timestamp", response.data["error"])
+        self.assertFalse(Resource.objects.filter(identifier="INVALID-CSV-001").exists())
+        self.assertFalse(Metric.objects.filter(resource__identifier="INVALID-CSV-001").exists())
+
     def test_telemetry_upload_persists_model_under_legacy_and_authoritative_keys(self):
         self.client.force_authenticate(user=self.it_pro)
         response = self.client.post(
@@ -1017,6 +1064,10 @@ class DashboardAPITests(TestCase):
         self.assertEqual(upload_response.data["status"], "success")
         self.assertEqual(upload_response.data["ingested_readings"], 20)
         drive = Resource.objects.get(identifier="ITPRO-WORKFLOW-001")
+        self.assertEqual(upload_response.data["resources_affected"], [{
+            "resource_id": str(drive.pk),
+            "identifier": drive.identifier,
+        }])
         self.assertEqual(Metric.objects.filter(resource=drive).count(), 20)
         self.assertEqual(drive.attributes["drive_model"], "ST12000NM0008")
 
@@ -1028,6 +1079,10 @@ class DashboardAPITests(TestCase):
         self.assertEqual(prediction_response.status_code, status.HTTP_200_OK)
         self.assertEqual(prediction_response.data["outcome"], "full_success")
         self.assertEqual(prediction_response.data["scored_count"], 1)
+        self.assertEqual(
+            prediction_response.data["results"][0]["health_status"],
+            Status.HIGH_RISK,
+        )
         self.assertEqual(Prediction.objects.filter(resource=drive).count(), 2)
         sent_readings = predict.call_args.args[0]
         self.assertEqual(len(sent_readings), 20)

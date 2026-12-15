@@ -1,10 +1,14 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, inject } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
+import { catchError, forkJoin, of } from 'rxjs';
 import { TelemetryService } from '../../core/services/telemetry.service';
 import { TelemetryUploadResponse, ValidationReport } from '../../core/models/telemetry.models';
 import { AuthService } from '../../core/services/auth.service';
+import { PredictionRunResponse } from '../../core/models/prediction.models';
+import { PredictionService } from '../../core/services/prediction.service';
 
 @Component({
   selector: 'app-upload',
@@ -84,11 +88,11 @@ import { AuthService } from '../../core/services/auth.service';
             <span>{{ validating ? 'Validating Dataset...' : 'Pre-Validate Model Constraints' }}</span>
           </button>
 
-          <button class="btn btn-primary" (click)="onUpload()" [disabled]="uploading || validating">
+          <button *ngIf="canUpload()" class="btn btn-primary" (click)="onUpload()" [disabled]="uploading || validating || predictionRunning">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="20 6 9 17 4 12"/>
             </svg>
-            <span>{{ uploading ? 'Ingesting into Database...' : 'Ingest Telemetry into Fleet' }}</span>
+            <span>{{ uploading ? 'Ingesting into Database...' : predictionRunning ? 'Running predictions…' : 'Ingest Telemetry into Fleet' }}</span>
           </button>
         </div>
       </div>
@@ -144,11 +148,44 @@ import { AuthService } from '../../core/services/auth.service';
           </p>
         </div>
         <div class="result-footer">
-          <a routerLink="/predictions" class="btn btn-primary btn-sm">Proceed to Predictions →</a>
+          <p *ngIf="predictionRunning" class="result-next-step" role="status">
+            Prediction started for {{ uploadResult.resources_affected?.length || 0 }} uploaded drive(s). Failure risk and anomaly analysis are running.
+          </p>
+          <p *ngIf="predictionStatusMessage" class="result-next-step" role="status">{{ predictionStatusMessage }}</p>
         </div>
       </div>
 
-      <div class="error-banner" *ngIf="errorMessage">
+      <section
+        class="card prediction-results"
+        *ngIf="predictionResult"
+        [attr.role]="predictionResult.outcome === 'complete_failure' ? 'alert' : 'status'"
+        aria-live="polite"
+      >
+        <div class="card-header">
+          <h3>{{ predictionResult.outcome === 'full_success' ? 'Prediction complete' : predictionResult.outcome === 'partial_success' ? 'Prediction partially complete' : 'Prediction not completed' }}</h3>
+          <span class="badge" [class.badge-passed]="predictionResult.outcome === 'full_success'" [class.badge-warning]="predictionResult.outcome !== 'full_success'">
+            {{ predictionResult.scored_count }} drive(s) analyzed
+          </span>
+        </div>
+        <p>{{ predictionOutcomeMessage(predictionResult) }}</p>
+        <div class="prediction-result-row" *ngFor="let result of predictionResult.results">
+          <strong>{{ result.identifier }}</strong>
+          <span
+            class="badge"
+            [class.badge-healthy]="result.health_status === 'HEALTHY'"
+            [class.badge-warning]="result.health_status === 'WARNING'"
+            [class.badge-high_risk]="result.health_status === 'HIGH_RISK'"
+          >{{ result.health_status || 'Health status unavailable' }}</span>
+          <span>Risk {{ result.risk_level }} ({{ result.risk_score | number:'1.3-3' }}) · {{ result.is_anomalous ? 'Anomaly detected' : 'No anomaly detected' }} ({{ result.anomaly_score | number:'1.4-4' }})</span>
+        </div>
+        <div class="prediction-error-row" *ngFor="let error of predictionResult.errors">
+          <strong>{{ error.identifier }}</strong>
+          <span>{{ error.error }}</span>
+        </div>
+        <a routerLink="/overview" class="btn btn-primary btn-sm">View updated Overview</a>
+      </section>
+
+      <div class="error-banner" *ngIf="errorMessage" role="alert">
         {{ errorMessage }}
       </div>
     </div>
@@ -374,6 +411,27 @@ import { AuthService } from '../../core/services/auth.service';
       }
     }
 
+    .prediction-results {
+      display: flex;
+      flex-direction: column;
+      gap: .75rem;
+
+      > p { margin: 0; color: var(--text-muted); }
+      > a { align-self: flex-start; }
+    }
+
+    .prediction-result-row, .prediction-error-row {
+      display: grid;
+      grid-template-columns: minmax(120px, .7fr) auto minmax(220px, 1.5fr);
+      align-items: center;
+      gap: .75rem;
+      padding: .65rem 0;
+      border-top: 1px solid var(--border-color);
+      font-size: .85rem;
+    }
+
+    .prediction-error-row { color: var(--danger-text); }
+
     .error-banner {
       padding: 1rem;
       background: var(--danger-bg);
@@ -386,13 +444,20 @@ import { AuthService } from '../../core/services/auth.service';
 })
 export class UploadComponent {
   private telemetryService = inject(TelemetryService);
+  private predictionService = inject(PredictionService);
+  private authService = inject(AuthService);
+  private changeDetector = inject(ChangeDetectorRef);
+  readonly canUpload = this.authService.isITProOrSysAdmin;
 
   selectedFile: File | null = null;
   isDragging = false;
   validating = false;
   uploading = false;
+  predictionRunning = false;
   validationReport: ValidationReport | null = null;
   uploadResult: TelemetryUploadResponse | null = null;
+  predictionResult: PredictionRunResponse | null = null;
+  predictionStatusMessage = '';
   errorMessage = '';
 
   onDragOver(e: DragEvent): void {
@@ -408,54 +473,63 @@ export class UploadComponent {
   onDrop(e: DragEvent): void {
     e.preventDefault();
     this.isDragging = false;
+    if (this.predictionRunning) return;
     if (e.dataTransfer?.files?.length) {
       this.selectedFile = e.dataTransfer.files[0];
       this.validationReport = null;
       this.uploadResult = null;
+      this.clearPredictionState();
       this.errorMessage = '';
     }
   }
 
   onFileSelected(e: Event): void {
+    if (this.predictionRunning) return;
     const target = e.target as HTMLInputElement;
     if (target.files?.length) {
       this.selectedFile = target.files[0];
       this.validationReport = null;
       this.uploadResult = null;
+      this.clearPredictionState();
       this.errorMessage = '';
     }
   }
 
   onValidate(): void {
-    if (!this.selectedFile) return;
+    if (!this.selectedFile || this.predictionRunning) return;
 
     this.validating = true;
     this.errorMessage = '';
+    this.validationReport = null;
+    this.uploadResult = null;
+    this.clearPredictionState();
     this.telemetryService.validateFile(this.selectedFile).subscribe({
       next: (rep) => {
         this.validationReport = rep;
         this.validating = false;
+        this.changeDetector.markForCheck();
       },
       error: (err) => {
         this.validating = false;
         this.errorMessage = `Validation error: ${err.error?.errors?.[0] || err.message}`;
+        this.changeDetector.markForCheck();
       },
     });
   }
 
   onUpload(): void {
-    if (!this.selectedFile) return;
+    if (!this.selectedFile || this.uploading || this.validating || this.predictionRunning) return;
 
     this.uploading = true;
     this.errorMessage = '';
+    this.uploadResult = null;
+    this.clearPredictionState();
     this.telemetryService.uploadFile(this.selectedFile).subscribe({
-      next: (res) => {
-        this.uploadResult = res;
-        this.uploading = false;
-      },
+      next: (res) => this.handleUploadSuccess(res),
       error: (err) => {
         this.uploading = false;
-        this.errorMessage = `Upload failed: ${err.error?.error || err.message}`;
+        this.errorMessage = `Upload failed: ${typeof err.error?.error === 'string' ? err.error.error : 'The server rejected the file.'}`;
+        this.changeDetector.markForCheck();
       },
     });
   }
@@ -464,6 +538,7 @@ export class UploadComponent {
     this.uploading = true;
     this.errorMessage = '';
     this.uploadResult = null;
+    this.clearPredictionState();
 
     // Generate 14 continuous daily readings for DEMO-DISK-01 with ascending reallocated sectors
     const readings = [];
@@ -491,13 +566,117 @@ export class UploadComponent {
 
     this.telemetryService.uploadReadings(readings).subscribe({
       next: (res) => {
-        this.uploadResult = res;
-        this.uploading = false;
+        this.handleUploadSuccess(res);
       },
       error: (err) => {
         this.uploading = false;
         this.errorMessage = `Failed to generate sample sequence: ${err.error?.error || err.message}`;
+        this.changeDetector.markForCheck();
       },
     });
+  }
+
+  predictionOutcomeMessage(response: PredictionRunResponse): string {
+    if (response.outcome === 'full_success') {
+      return `Analysis completed for ${response.scored_count} uploaded drive(s). Results are saved and the Overview will load the updated statuses.`;
+    }
+    if (response.outcome === 'partial_success') {
+      return `Analysis completed for ${response.scored_count} drive(s); ${response.errors.length} drive(s) could not be analyzed.`;
+    }
+    return response.message || 'No uploaded drives received prediction results. Review the reasons below.';
+  }
+
+  private handleUploadSuccess(response: TelemetryUploadResponse): void {
+    this.uploadResult = response;
+    this.uploading = false;
+    this.changeDetector.markForCheck();
+    const resources = response.resources_affected ?? [];
+    if (response.ingested_readings === 0 || resources.length === 0) {
+      this.predictionStatusMessage = 'Upload finished, but no persisted drive records were returned; prediction was not started.';
+      this.changeDetector.markForCheck();
+      return;
+    }
+
+    this.predictionRunning = true;
+    this.predictionStatusMessage = '';
+    const requests = resources.map((resource) =>
+      this.predictionService.runPrediction(resource.resource_id).pipe(
+        catchError((error: unknown) => of(this.predictionFailure(error, resource))),
+      ),
+    );
+
+    forkJoin(requests).subscribe({
+      next: (responses) => {
+        this.predictionResult = this.combinePredictionResponses(responses);
+        this.predictionRunning = false;
+        this.changeDetector.markForCheck();
+      },
+      error: () => {
+        this.predictionResult = this.combinePredictionResponses(
+          resources.map((resource) => this.predictionFailure(null, resource)),
+        );
+        this.predictionRunning = false;
+        this.changeDetector.markForCheck();
+      },
+    });
+  }
+
+  private predictionFailure(
+    error: unknown,
+    resource: { resource_id: string; identifier: string },
+  ): PredictionRunResponse {
+    if (error instanceof HttpErrorResponse && this.isPredictionResponse(error.error)) {
+      return error.error;
+    }
+    return {
+      outcome: 'complete_failure',
+      message: `Prediction could not be completed for ${resource.identifier}.`,
+      scored_count: 0,
+      results: [],
+      errors: [{
+        resource_id: resource.resource_id,
+        identifier: resource.identifier,
+        code: 'inference_error',
+        error: 'The prediction service could not process this drive. Please retry.',
+      }],
+    };
+  }
+
+  private isPredictionResponse(value: unknown): value is PredictionRunResponse {
+    if (typeof value !== 'object' || value === null) return false;
+    const candidate = value as Partial<PredictionRunResponse>;
+    return (
+      ['full_success', 'partial_success', 'complete_failure'].includes(candidate.outcome ?? '') &&
+      Number.isInteger(candidate.scored_count) &&
+      Array.isArray(candidate.results) &&
+      Array.isArray(candidate.errors)
+    );
+  }
+
+  private combinePredictionResponses(responses: PredictionRunResponse[]): PredictionRunResponse {
+    const results = responses.flatMap((response) => response.results);
+    const errors = responses.flatMap((response) => response.errors);
+    if (results.length > 0) {
+      return {
+        outcome: errors.length > 0 ? 'partial_success' : 'full_success',
+        scored_count: results.length,
+        results,
+        errors,
+      };
+    }
+    return {
+      outcome: 'complete_failure',
+      message: responses.find((response) => response.message)?.message
+        ?? 'No uploaded drives received prediction results. Review the reasons below.',
+      scored_count: 0,
+      results,
+      errors,
+    };
+  }
+
+  private clearPredictionState(): void {
+    this.predictionResult = null;
+    this.predictionStatusMessage = '';
+    this.predictionRunning = false;
   }
 }
