@@ -1,10 +1,13 @@
 
 import torch  # noqa: F401 (must come first on Windows)
+import os
 from pathlib import Path
 
 import pandas as pd
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
+from prometheus_fastapi_instrumentator import Instrumentator
+from prometheus_client import REGISTRY, ProcessCollector
 
 from dp_ml.inference import Predictor
 from dp_ml.compatibility import normalize_columns
@@ -14,7 +17,15 @@ from dp_ml.validation import validate_dataset
 ARTIFACTS = Path(__file__).resolve().parents[1] / "models"
 predictor = Predictor(ARTIFACTS)
 
+if os.name != "nt":
+    ProcessCollector(registry=REGISTRY)
+
 app = FastAPI(title="DeepPredict AI service")
+Instrumentator(
+    should_group_status_codes=True,
+    should_ignore_untemplated=True,
+    excluded_handlers=["/health", "/metrics"],
+).instrument(app).expose(app, include_in_schema=False)
 
 
 class PredictRequest(BaseModel):

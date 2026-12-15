@@ -1,5 +1,6 @@
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,23 @@ def test_health_endpoint():
 
     assert data["status"] == "ok"
     assert data["model_version"] == "gru-ae-v1"
+
+
+def test_metrics_endpoint_exposes_route_metrics_without_payload_or_health_labels():
+    response = client.post("/validate", json={"readings": []})
+    assert response.status_code == 422
+
+    metrics_response = client.get("/metrics?marker=private-value")
+
+    assert metrics_response.status_code == 200
+    assert "http_requests_total" in metrics_response.text
+    assert 'handler="/validate"' in metrics_response.text
+    assert 'status="4xx"' in metrics_response.text
+    if os.name != "nt":
+        assert "process_cpu_seconds_total" in metrics_response.text
+        assert "process_resident_memory_bytes" in metrics_response.text
+    assert "private-value" not in metrics_response.text
+    assert 'handler="/health"' not in metrics_response.text
 
 
 def test_validate_endpoint_with_valid_data():

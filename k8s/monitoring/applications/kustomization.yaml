@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: monitoring
+
+resources:
+  - service-monitors.yaml
+  - prometheus-rules.yaml
+
+configMapGenerator:
+  - name: deeppredict-application-dashboard
+    files:
+      - application-dashboard.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+        app.kubernetes.io/part-of: deeppredict-monitoring
+      annotations:
+        grafana_folder: DeepPredict

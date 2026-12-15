@@ -146,15 +146,14 @@ spec:
           image: ghcr.io/fatmamejri1/deeppredict-backend:f1013f4c77b80de4db0f1e8e690ac3968aaac2d5
           imagePullPolicy: IfNotPresent
           command:
-            - gunicorn
+            - /bin/sh
           args:
-            - config.wsgi:application
-            - --bind
-            - 0.0.0.0:8000
-            - --workers
-            - "2"
-            - --timeout
-            - "60"
+            - -c
+            - >-
+              mkdir -p "$PROMETHEUS_MULTIPROC_DIR" &&
+              rm -f "$PROMETHEUS_MULTIPROC_DIR"/* &&
+              exec gunicorn config.wsgi:application --bind 0.0.0.0:8000
+              --workers 2 --timeout 60
           envFrom:
             - configMapRef:
                 name: deeppredict-runtime
@@ -169,6 +168,8 @@ spec:
               value: http://ai-service:8001
             - name: AI_ARTIFACTS_DIR
               value: /app/model-config
+            - name: PROMETHEUS_MULTIPROC_DIR
+              value: /tmp/prometheus-multiproc
           ports:
             - name: http
               containerPort: 8000

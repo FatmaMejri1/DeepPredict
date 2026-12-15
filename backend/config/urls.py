@@ -1,6 +1,7 @@
 from django.http import HttpResponse
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerSplitView
+from config.prometheus_metrics import metrics_view
 
 def robots_txt(request):
     content = "User-agent: *\nDisallow: /api/\n"
@@ -8,6 +9,7 @@ def robots_txt(request):
 
 
 urlpatterns = [
+    path("metrics", metrics_view, name="metrics"),
     path("robots.txt", robots_txt, name="robots_txt"),
     path("api/", include("accounts.urls")),
     path("api/", include("audit.urls")),
