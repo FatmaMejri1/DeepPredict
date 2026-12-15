@@ -1,0 +1,182 @@
+{
+  "suite": "DeepPredict Angular E2E",
+  "target": "http://127.0.0.1:51058",
+  "run_at": "2026-12-14T21:35:13.001307+00:00",
+  "summary": {
+    "total": 3,
+    "passed": 3,
+    "failed": 0
+  },
+  "results": [
+    {
+      "scenario": "it pro dashboard drive risk and charts",
+      "passed": true,
+      "error": "",
+      "started_at": "2026-12-14T21:35:05.110308+00:00",
+      "finished_at": "2026-12-14T21:35:07.096040+00:00",
+      "screenshots": [
+        "backend/evidence/e2e/angular_01_itpro_overview.png",
+        "backend/evidence/e2e/angular_02_drives_list.png",
+        "backend/evidence/e2e/angular_03_drive_detail.png"
+      ],
+      "checks": [
+        {
+          "name": "IT_PRO refresh stays on overview",
+          "passed": true,
+          "detail": "http://127.0.0.1:51058/overview"
+        },
+        {
+          "name": "Dashboard KPI TOTAL MONITORED DRIVES",
+          "passed": true,
+          "detail": "expected 2, got 2"
+        },
+        {
+          "name": "Dashboard KPI HEALTHY",
+          "passed": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "Dashboard KPI WARNING",
+          "passed": true,
+          "detail": "expected 0, got 0"
+        },
+        {
+          "name": "Dashboard KPI HIGH RISK / CRITICAL",
+          "passed": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "Dashboard KPI UNUSUAL BEHAVIOR",
+          "passed": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "Dashboard KPI NOT ASSESSED",
+          "passed": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "Dashboard filters update KPIs",
+          "passed": true,
+          "detail": "1"
+        },
+        {
+          "name": "Dashboard filters update recent activity",
+          "passed": true,
+          "detail": "DP-E2E-RISK-001\nE2E High Risk Drive\nUnusual behavior\nFLAGGED\nDec 14, 2026, 10:35:04\u202fPM\nDP-E2E-RISK-001\nE2E High Risk Drive\nDrive failure risk\nHIGH\nDec 14, 2026, 10:35:04\u202fPM"
+        },
+        {
+          "name": "Drive list shows high-risk drive",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Drive detail shows selected serial",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Drive detail shows HIGH risk",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "SMART and risk charts rendered",
+          "passed": true,
+          "detail": "found 2 canvases"
+        }
+      ]
+    },
+    {
+      "scenario": "operator read only access",
+      "passed": true,
+      "error": "",
+      "started_at": "2026-12-14T21:35:08.144194+00:00",
+      "finished_at": "2026-12-14T21:35:10.319772+00:00",
+      "screenshots": [
+        "backend/evidence/e2e/angular_04_operator_overview.png",
+        "backend/evidence/e2e/angular_05_operator_drive_detail.png"
+      ],
+      "checks": [
+        {
+          "name": "Operator login tokens are stored before refresh",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Operator refresh stays on overview",
+          "passed": true,
+          "detail": "http://127.0.0.1:51058/overview"
+        },
+        {
+          "name": "Operator cannot see admin navigation",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Operator has no write actions on overview",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Operator cannot run a drive prediction",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Operator prediction API write is denied",
+          "passed": true,
+          "detail": "{'prediction': 403, 'predictionBody': '{\"detail\":\"IT Professional or System Administrator role is required.\"}', 'upload': 403, 'uploadBody': '{\"detail\":\"IT Professional or System Administrator role is required.\"}'}"
+        },
+        {
+          "name": "Operator telemetry upload API write is denied",
+          "passed": true,
+          "detail": "{'prediction': 403, 'predictionBody': '{\"detail\":\"IT Professional or System Administrator role is required.\"}', 'upload': 403, 'uploadBody': '{\"detail\":\"IT Professional or System Administrator role is required.\"}'}"
+        }
+      ]
+    },
+    {
+      "scenario": "sysadmin navigation and user management",
+      "passed": true,
+      "error": "",
+      "started_at": "2026-12-14T21:35:11.779681+00:00",
+      "finished_at": "2026-12-14T21:35:13.001192+00:00",
+      "screenshots": [
+        "backend/evidence/e2e/angular_06_sysadmin_overview.png",
+        "backend/evidence/e2e/angular_07_sysadmin_users.png"
+      ],
+      "checks": [
+        {
+          "name": "SYSADMIN refresh stays on overview",
+          "passed": true,
+          "detail": "http://127.0.0.1:51058/overview"
+        },
+        {
+          "name": "Sysadmin sees administration navigation",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Sysadmin can open user management",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "User management lists e2e_itpro",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "User management lists e2e_operator",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "User management lists e2e_sysadmin",
+          "passed": true,
+          "detail": ""
+        }
+      ]
+    }
+  ]
+}

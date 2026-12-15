@@ -36,3 +36,21 @@ class Resource(models.Model):
 
     def __str__(self):
         return f"{self.name} [{self.resource_type}]"
+
+
+class LegacySQLiteArchive(models.Model):
+    """Lossless row snapshots retained when legacy SQLite data conflicts."""
+
+    source_table = models.CharField(max_length=128)
+    source_pk = models.TextField()
+    row_sha256 = models.CharField(max_length=64)
+    payload = models.JSONField()
+    archived_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["source_table", "source_pk", "row_sha256"],
+                name="unique_legacy_sqlite_archive_row",
+            )
+        ]

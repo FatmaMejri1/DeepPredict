@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 import os
 from datetime import timedelta
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -23,14 +24,14 @@ DEBUG = os.getenv("DJANGO_DEBUG", "False") == "True"
 # Security settings
 if DEBUG:
     # Local development over HTTP
-    SECURE_SSL_REDIRECT = False
+    SECURE_SSL_REDIRECT = os.getenv("DJANGO_SECURE_SSL_REDIRECT", "False") == "True"
     SESSION_COOKIE_SECURE = False
     CSRF_COOKIE_SECURE = False
     SECURE_HSTS_SECONDS = 0
 
 else:
     # Production over HTTPS
-    SECURE_SSL_REDIRECT = True
+    SECURE_SSL_REDIRECT = os.getenv("DJANGO_SECURE_SSL_REDIRECT", "True") == "True"
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = int(
@@ -45,9 +46,11 @@ ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",")
 # Application definition
 
 INSTALLED_APPS = [
-    'config.admin.DeepPredictAdminConfig',
     'django.contrib.auth',
     'django.contrib.contenttypes',
+    # Keep model-admin hooks available for existing audit operations; the
+    # Django Admin URL is intentionally not exposed in config.urls.
+    "config.admin.DeepPredictAdminConfig",
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
@@ -101,26 +104,23 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-if os.getenv("DB_ENGINE", "sqlite") == "postgres":
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.postgresql",
-            "NAME": os.environ["POSTGRES_DB"],
-            "USER": os.environ["POSTGRES_USER"],
-            "PASSWORD": os.environ["POSTGRES_PASSWORD"],
-            "HOST": os.environ["POSTGRES_HOST"],
-            "PORT": os.environ["POSTGRES_PORT"],
-            "TEST": {"NAME": "deeppredict_test"},
-        }
+if os.getenv("DB_ENGINE", "postgres") != "postgres":
+    raise ImproperlyConfigured(
+        "The application requires PostgreSQL. SQLite is only available through "
+        "the dedicated isolated test settings."
+    )
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ["POSTGRES_DB"],
+        "USER": os.environ["POSTGRES_USER"],
+        "PASSWORD": os.environ["POSTGRES_PASSWORD"],
+        "HOST": os.environ["POSTGRES_HOST"],
+        "PORT": os.environ["POSTGRES_PORT"],
+        "TEST": {"NAME": "deeppredict_test"},
     }
-else:
-    DATABASES = {
-        "default": {
-            "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
-            "TEST": {"NAME": BASE_DIR / "test_db.sqlite3"},
-        }
-    }
+}
 
 TEST_RUNNER = "config.test_runner.IsolatedDiscoverRunner"
 
@@ -160,6 +160,7 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = '/api/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 
 # Email

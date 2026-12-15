@@ -24,9 +24,30 @@ jobs:
     name: Stage 1 — Backend CI
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: deeppredict_ci
+          POSTGRES_USER: deeppredict_ci
+          POSTGRES_PASSWORD: ci-not-a-secret
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U deeppredict_ci -d deeppredict_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: backend
+    env:
+      DB_ENGINE: postgres
+      POSTGRES_DB: deeppredict_ci
+      POSTGRES_USER: deeppredict_ci
+      POSTGRES_PASSWORD: ci-not-a-secret
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -43,15 +64,12 @@ jobs:
           python -c 'import os,secrets; open(os.environ["GITHUB_ENV"],"a",encoding="utf-8").write("DJANGO_SECRET_KEY="+secrets.token_urlsafe(64)+"\n")'
 
       - name: Run Django system and model checks
-        env:
-          DB_ENGINE: sqlite
         run: |
           python manage.py check
           python manage.py check --tag models
 
       - name: Run backend unit and API tests
         env:
-          DB_ENGINE: sqlite
           DJANGO_DEBUG: "True"
         run: >-
           python manage.py test
@@ -305,6 +323,52 @@ jobs:
           if [[ "$failed" == "1" ]]; then
             exit 1
           fi
+
+  stage-6-container-build-publish:
+    name: Stage 6 — Build DeepPredict container images
+    needs:
+      - stage-1-backend-ci
+      - stage-2-frontend-ci
+      - stage-3-ai-service-ci
+      - stage-4-postgres-concurrency
+      - stage-4-regression-e2e
+      - stage-5-security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Build all application images
+        shell: bash
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          docker build --pull -t "ghcr.io/$owner/deeppredict-backend:$GITHUB_SHA" -f backend/Dockerfile backend
+          docker build --pull -t "ghcr.io/$owner/deeppredict-ai-service:$GITHUB_SHA" -f ai-service/Dockerfile ai-service
+          docker build --pull -t "ghcr.io/$owner/deeppredict-frontend:$GITHUB_SHA" -f frontend/Dockerfile frontend
+
+      - name: Authenticate to GitHub Container Registry on main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$owner" --password-stdin
+
+      - name: Publish images from main
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          for service in backend ai-service frontend; do
+            image="ghcr.io/$owner/deeppredict-$service"
+            docker tag "$image:$GITHUB_SHA" "$image:latest"
+            docker push "$image:$GITHUB_SHA"
+            docker push "$image:latest"
+          done
 
   # ---------------------------------------------------------------------------
   # Future Infrastructure & AWS Deployment Scope (Kept Separate from App CI)

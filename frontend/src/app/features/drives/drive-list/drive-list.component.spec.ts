@@ -90,12 +90,11 @@ describe('DriveListComponent', () => {
     expect(requests.at(-1)?.is_anomalous).toBe('true');
   });
 
-  it('registers the high-risk route as an authenticated drive-list view', () => {
+  it('redirects the legacy high-risk route to the Fleet risk filter', () => {
     const shell = routes.find((route) => route.path === '');
     const highRiskRoute = shell?.children?.find((route) => route.path === 'high-risk-drives');
 
-    expect(highRiskRoute?.component).toBe(DriveListComponent);
-    expect(highRiskRoute?.data).toEqual({ highRiskOnly: true });
+    expect(highRiskRoute?.redirectTo).toBe('drives?statusFilter=HIGH_RISK');
     expect(shell?.canActivate).toBeDefined();
   });
 

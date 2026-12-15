@@ -14,33 +14,17 @@ import { AuthService } from '../../core/services/auth.service';
     <div class="upload-page">
       <div class="page-header">
         <div>
-          <h1 class="page-title">Upload SMART Telemetry</h1>
-          <p class="page-subtitle">Ingest telemetry batches into the monitored fleet storage repository.</p>
+          <h1 class="page-title">Data Management</h1>
+          <p class="page-subtitle">Add drive telemetry, check its quality, then continue to fleet analysis.</p>
         </div>
       </div>
 
-      <!-- Constraints Banner -->
-      <div class="constraints-banner card">
-        <div class="banner-icon">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
-          </svg>
-        </div>
-        <div class="banner-body">
-          <h4>Required Model Ingestion Constraints</h4>
-          <ul class="constraints-list">
-            <li><strong>14 Calendar Days:</strong> The GRU and LSTM-AE models require at least 14 days of sequential telemetry.</li>
-            <li><strong>22 SMART Features:</strong> Raw physical counters (e.g. <code>smart_5_raw</code>, <code>smart_187_raw</code>, <code>smart_197_raw</code>).</li>
-            <li><strong>Max Gap of 3 Days:</strong> Forward filling is strictly limited to 3 consecutive missing days to maintain statistical validity.</li>
-            <li><strong>Ranking Score:</strong> Failure forecasting generates a ranking score, NOT an absolute probability.</li>
-          </ul>
-        </div>
-      </div>
+      <p class="upload-note card">Choose a CSV or JSON file with drive identifiers, dates, and SMART readings. Review the file checks before analyzing the updated fleet.</p>
 
       <!-- Upload Zone Card -->
       <div class="card upload-card">
         <div class="card-header">
-          <h3>Dataset File Selection</h3>
+          <h3>Add telemetry</h3>
           <span class="file-types-hint">Supported formats: CSV, JSON</span>
         </div>
 
@@ -66,8 +50,8 @@ import { AuthService } from '../../core/services/auth.service';
               </svg>
             </div>
             <div class="upload-prompt" *ngIf="!selectedFile">
-              <strong>Click to upload</strong> or drag and drop SMART telemetry dataset
-              <span class="upload-hint">CSV with date, serial_number, model and SMART raw attributes</span>
+              <strong>Choose a file</strong> or drag and drop telemetry
+              <span class="upload-hint">Include a date, drive serial number, drive model, and SMART readings.</span>
             </div>
             <div class="file-selected" *ngIf="selectedFile">
               <span class="file-name font-mono">{{ selectedFile.name }}</span>
@@ -81,61 +65,64 @@ import { AuthService } from '../../core/services/auth.service';
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
             </svg>
-            <span>{{ validating ? 'Validating Dataset...' : 'Pre-Validate Model Constraints' }}</span>
+          <span>{{ validating ? 'Checking file…' : 'Validate file' }}</span>
           </button>
 
-          <button class="btn btn-primary" (click)="onUpload()" [disabled]="uploading || validating">
+          <button *ngIf="canUpload()" class="btn btn-primary" (click)="onUpload()" [disabled]="uploading || validating">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="20 6 9 17 4 12"/>
             </svg>
-            <span>{{ uploading ? 'Ingesting into Database...' : 'Ingest Telemetry into Fleet' }}</span>
+          <span>{{ uploading ? 'Adding telemetry…' : 'Add telemetry to fleet' }}</span>
           </button>
         </div>
-      </div>
-
-      <!-- Quick Synthetic Test Ingest Card -->
-      <div class="card demo-card">
-        <div class="card-header">
-          <h3>Quick Synthetic SMART Sequence Ingestion</h3>
-          <span class="badge badge-neutral">Quick Test Generator</span>
-        </div>
-        <p class="demo-desc">
-          Generate and ingest a 14-day SMART telemetry sequence for a simulated drive (<code>DEMO-DISK-01</code>) with high reallocated sector degradation.
-        </p>
-        <button class="btn btn-secondary btn-sm" (click)="onInjectSampleSequence()" [disabled]="uploading">
-          Generate & Ingest 14-Day Sample Sequence
-        </button>
+        <p class="read-only-note" *ngIf="!canUpload()">You can check a file here. Telemetry upload is available to IT_PRO and SYSADMIN users.</p>
       </div>
 
       <!-- Validation Report Display -->
-      <div class="card validation-card" *ngIf="validationReport">
+      <div class="card validation-card" *ngIf="validationReport" aria-live="polite">
         <div class="card-header">
           <div class="val-header-title">
-            <h3>Pre-Validation Results</h3>
+            <h3>File Check Results</h3>
             <span class="badge" [class.badge-passed]="validationReport.ready_for_prediction" [class.badge-warning]="!validationReport.ready_for_prediction">
-              {{ validationReport.ready_for_prediction ? 'READY FOR PREDICTION' : 'CONSTRAINTS UNMET' }}
+              {{ validationReport.ready_for_prediction ? 'READY FOR ANALYSIS' : 'NEEDS ATTENTION' }}
             </span>
           </div>
         </div>
 
+        <div class="val-metrics-grid" *ngIf="validationReport.metrics">
+          <div class="val-metric"><span class="metric-label">READINGS</span><span class="metric-val">{{ validationReport.metrics.total_readings }}</span></div>
+          <div class="val-metric"><span class="metric-label">CALENDAR DAYS</span><span class="metric-val" [class.text-danger]="validationReport.metrics.calendar_days < 14">{{ validationReport.metrics.calendar_days }} / 14 minimum</span></div>
+          <div class="val-metric"><span class="metric-label">MISSING DAYS</span><span class="metric-val">{{ validationReport.metrics.missing_days || 0 }}</span></div>
+          <div class="val-metric"><span class="metric-label">SMART READINGS</span><span class="metric-val">{{ validationReport.metrics.available_features }}</span></div>
+        </div>
+        <p class="compatibility-note" *ngIf="validationReport.model_compatibility_verified">Drive compatibility has been verified.</p>
         <div class="val-checks-list">
           <div class="val-check-item" *ngFor="let check of validationReport.checks">
             <span class="check-icon" [class.check-passed]="check.status === 'passed'" [class.check-error]="check.status === 'error'" [class.check-warning]="check.status === 'warning'">
               {{ check.status === 'passed' ? '✓' : '!' }}
             </span>
             <div class="check-details">
-              <strong>{{ check.name }}</strong>
+              <strong>{{ checkLabel(check.name) }}</strong>
               <p>{{ check.message }}</p>
             </div>
           </div>
+        </div>
+        <div class="report-messages" *ngIf="validationReport.errors?.length">
+          <h4>Items to correct</h4><ul><li *ngFor="let item of validationReport.errors">{{ item }}</li></ul>
+        </div>
+        <div class="report-messages warning-messages" *ngIf="validationReport.warnings?.length">
+          <h4>Warnings</h4><ul><li *ngFor="let item of validationReport.warnings">{{ item }}</li></ul>
+        </div>
+        <div class="report-messages" *ngIf="validationReport.recommendations?.length">
+          <h4>Suggested fixes</h4><ul><li *ngFor="let item of validationReport.recommendations">{{ item }}</li></ul>
         </div>
       </div>
 
       <!-- Upload Results Alert -->
       <div class="card result-card" *ngIf="uploadResult">
         <div class="result-header">
-          <span class="result-badge badge badge-healthy">SUCCESSFULLY INGESTED</span>
-          <h3>Ingestion Complete</h3>
+          <span class="result-badge badge badge-healthy">TELEMETRY ADDED</span>
+          <h3>Upload complete</h3>
         </div>
         <div class="result-body">
           <p><strong>{{ uploadResult.ingested_readings }}</strong> SMART telemetry readings saved to database.</p>
@@ -144,7 +131,8 @@ import { AuthService } from '../../core/services/auth.service';
           </p>
         </div>
         <div class="result-footer">
-          <a routerLink="/predictions" class="btn btn-primary btn-sm">Proceed to Predictions →</a>
+          <a *ngIf="validationReport?.ready_for_prediction" routerLink="/predictions" class="btn btn-primary btn-sm">Continue to drive-health analysis →</a>
+          <p *ngIf="!validationReport?.ready_for_prediction" class="result-next-step">Check the selected file and address any required items before continuing to analysis.</p>
         </div>
       </div>
 
@@ -173,42 +161,7 @@ import { AuthService } from '../../core/services/auth.service';
       }
     }
 
-    .constraints-banner {
-      display: flex;
-      gap: 1.25rem;
-      background: #eff6ff;
-      border: 1px solid #bfdbfe;
-      padding: 1.25rem;
-
-      .banner-icon {
-        color: #2563eb;
-      }
-
-      .banner-body {
-        h4 {
-          font-size: 0.95rem;
-          font-weight: 600;
-          color: #1e3a8a;
-          margin-bottom: 0.5rem;
-        }
-
-        .constraints-list {
-          list-style-type: none;
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-          gap: 0.5rem;
-          font-size: 0.8rem;
-          color: #1e40af;
-
-          code {
-            background: #dbeafe;
-            padding: 0.1rem 0.35rem;
-            border-radius: 4px;
-            font-family: ui-monospace, monospace;
-          }
-        }
-      }
-    }
+    .upload-note { margin: 0; padding: .75rem 1rem; color: var(--text-muted); font-size: .82rem; }
 
     .upload-card {
       .file-types-hint {
@@ -290,14 +243,18 @@ import { AuthService } from '../../core/services/auth.service';
       }
     }
 
-    .demo-card {
-      .demo-desc {
-        font-size: 0.85rem;
-        color: var(--text-muted);
-        margin-bottom: 1rem;
-        line-height: 1.4;
-      }
-    }
+    .read-only-note, .result-next-step, .compatibility-note { color: var(--text-muted); font-size: .85rem; margin-top: .75rem; }
+    .scenarios-card .demo-desc { color: var(--text-muted); font-size: .85rem; margin-bottom: .75rem; }
+    .scenario-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .val-metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .75rem; margin: 1rem 0; }
+    .val-metric { display: flex; flex-direction: column; gap: .2rem; padding: .75rem; background: #f8fafc; border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+    .metric-label { color: var(--text-muted); font-size: .68rem; font-weight: 700; }
+    .metric-val { color: #0f172a; font-size: 1.05rem; font-weight: 700; }
+    .metric-val.text-danger { color: var(--danger-text); }
+    .report-messages { margin-top: 1rem; padding: .75rem 1rem; background: #fef2f2; border-radius: var(--radius-sm); color: var(--danger-text); }
+    .report-messages.warning-messages { background: #fffbeb; color: #92400e; }
+    .report-messages h4 { margin-bottom: .35rem; font-size: .85rem; }
+    .report-messages ul { margin: 0; padding-left: 1.25rem; font-size: .82rem; }
 
     .validation-card {
       .val-header-title {
@@ -386,6 +343,8 @@ import { AuthService } from '../../core/services/auth.service';
 })
 export class UploadComponent {
   private telemetryService = inject(TelemetryService);
+  private authService = inject(AuthService);
+  readonly canUpload = this.authService.isITProOrSysAdmin;
 
   selectedFile: File | null = null;
   isDragging = false;
@@ -394,6 +353,17 @@ export class UploadComponent {
   validationReport: ValidationReport | null = null;
   uploadResult: TelemetryUploadResponse | null = null;
   errorMessage = '';
+
+  checkLabel(name: string): string {
+    const labels: Record<string, string> = {
+      column_compatibility: 'Column names', required_features: 'Required telemetry readings',
+      drive_model: 'Drive compatibility', drive_model_compatibility: 'Drive compatibility',
+      date_order: 'Date order', duplicate_dates: 'Duplicate dates', numeric_values: 'Reading values',
+      negative_values: 'Negative readings', missing_values: 'Missing readings', date_gaps: 'Date gaps',
+      historical_coverage: 'History coverage',
+    };
+    return labels[name] ?? name.replace(/_/g, ' ');
+  }
 
   onDragOver(e: DragEvent): void {
     e.preventDefault();
@@ -431,6 +401,8 @@ export class UploadComponent {
 
     this.validating = true;
     this.errorMessage = '';
+    this.validationReport = null;
+    this.uploadResult = null;
     this.telemetryService.validateFile(this.selectedFile).subscribe({
       next: (rep) => {
         this.validationReport = rep;
@@ -440,6 +412,29 @@ export class UploadComponent {
         this.validating = false;
         this.errorMessage = `Validation error: ${err.error?.errors?.[0] || err.message}`;
       },
+    });
+  }
+
+  runScenario(type: 'valid' | 'short' | 'gap'): void {
+    this.validating = true;
+    this.validationReport = null;
+    this.uploadResult = null;
+    this.errorMessage = '';
+    const readings: Record<string, unknown>[] = [];
+    const baseDate = new Date();
+    baseDate.setDate(baseDate.getDate() - 20);
+    const count = type === 'short' ? 6 : 14;
+    for (let i = 0; i < count; i++) {
+      const date = new Date(baseDate);
+      date.setDate(date.getDate() + (type === 'gap' && i >= 5 ? i + 6 : i));
+      readings.push({
+        serial_number: 'TEST-DISK', model: 'ST12000NM0007', date: date.toISOString().split('T')[0],
+        smart_5_raw: 5, smart_9_raw: 9000, smart_187_raw: 0, smart_197_raw: 0,
+      });
+    }
+    this.telemetryService.validateReadings(readings).subscribe({
+      next: (report) => { this.validationReport = report; this.validating = false; },
+      error: (err) => { this.validating = false; this.errorMessage = `Validation error: ${err.error?.errors?.[0] || err.message}`; },
     });
   }
 

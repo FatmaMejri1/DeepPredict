@@ -4,8 +4,9 @@ import os
 import random
 
 import gevent
-from locust import HttpUser, between, task
+from locust import HttpUser, between, tag, task
 from locust.exception import LocustError, StopUser
+from locust_diagnostics import safe_response_detail
 
 
 def _object_with_keys(value, keys):
@@ -103,26 +104,50 @@ class AuthenticatedAPIUser(HttpUser):
             catch_response=True,
         ) as response:
             if response.status_code != 200:
-                response.failure(self._http_failure("login", response))
+                response.failure(
+                    self._failure_details(
+                        "/api/auth/login/", response, sensitive_values=(username, password)
+                    )
+                )
                 raise StopUser()
             try:
                 payload = response.json()
             except ValueError:
-                response.failure("login returned invalid JSON")
+                response.failure(
+                    f"{self.expected_role} POST /api/auth/login/: HTTP 200; invalid JSON response"
+                )
                 raise StopUser()
 
             user = payload.get("user") if isinstance(payload, dict) else None
             if not _object_with_keys(payload, ("access", "refresh", "user")):
-                response.failure("login response must contain access, refresh and user")
+                response.failure(
+                    f"{self.expected_role} POST /api/auth/login/: HTTP 200; "
+                    "response must contain access, refresh and user"
+                )
                 raise StopUser()
             if not isinstance(payload["access"], str) or not payload["access"]:
-                response.failure("login response has no usable access token")
+                response.failure(
+                    f"{self.expected_role} POST /api/auth/login/: HTTP 200; "
+                    "response has no usable access token"
+                )
                 raise StopUser()
             if not isinstance(payload["refresh"], str) or not payload["refresh"]:
-                response.failure("login response has no usable refresh token")
+                response.failure(
+                    f"{self.expected_role} POST /api/auth/login/: HTTP 200; "
+                    "response has no usable refresh token"
+                )
                 raise StopUser()
-            if not _object_with_keys(user, ("id", "username", "role")) or user["role"] != self.expected_role:
-                response.failure(f"login user role must be {self.expected_role}")
+            if not _object_with_keys(user, ("id", "username", "role")):
+                response.failure(
+                    f"{self.expected_role} POST /api/auth/login/: HTTP 200; "
+                    "user object is missing id, username or role"
+                )
+                raise StopUser()
+            if user["role"] != self.expected_role:
+                response.failure(
+                    f"{self.expected_role} POST /api/auth/login/: HTTP 200; "
+                    f"role mismatch (expected {self.expected_role}, received {user['role']})"
+                )
                 raise StopUser()
             response.success()
 
@@ -131,7 +156,10 @@ class AuthenticatedAPIUser(HttpUser):
 
         current_user = self._request_json(
             "GET", "/api/auth/me/", "GET /api/auth/me/",
-            lambda data: None if _object_with_keys(data, ("id", "username", "role")) and data["role"] == self.expected_role else "current-user response has missing fields or unexpected role",
+            lambda data: None
+            if _object_with_keys(data, ("id", "username", "role"))
+            and data["role"] == self.expected_role
+            else f"current-user response must include id, username and role {self.expected_role}",
         )
         if current_user is None:
             raise StopUser()
@@ -144,6 +172,12 @@ class AuthenticatedAPIUser(HttpUser):
             return f"Server error {response.status_code} during {action} workflow"
         return f"Unexpected HTTP {response.status_code} during {action} workflow"
 
+    def _failure_details(self, endpoint, response, sensitive_values=()):
+        return (
+            f"{self.expected_role} {endpoint}: HTTP {response.status_code}; "
+            f"{safe_response_detail(response, sensitive_values)}"
+        )
+
     def _refresh_access_token(self):
         with self.client.post(
             "/api/auth/refresh/",
@@ -152,16 +186,21 @@ class AuthenticatedAPIUser(HttpUser):
             catch_response=True,
         ) as response:
             if response.status_code != 200:
-                response.failure(self._http_failure("JWT refresh", response))
+                response.failure(self._failure_details("POST /api/auth/refresh/", response))
                 return False
             try:
                 payload = response.json()
             except ValueError:
-                response.failure("JWT refresh returned invalid JSON")
+                response.failure(
+                    f"{self.expected_role} POST /api/auth/refresh/: HTTP 200; invalid JSON response"
+                )
                 return False
             access = payload.get("access") if isinstance(payload, dict) else None
             if not isinstance(access, str) or not access:
-                response.failure("JWT refresh response must contain a usable access token")
+                response.failure(
+                    f"{self.expected_role} POST /api/auth/refresh/: HTTP 200; "
+                    "response has no usable access token"
+                )
                 return False
             response.success()
             # The configured SimpleJWT rotation is disabled; refresh remains unchanged.
@@ -179,7 +218,7 @@ class AuthenticatedAPIUser(HttpUser):
                     response.failure("Unauthorized request; JWT refresh did not recover the session")
                     return None
             elif response.status_code != 200:
-                response.failure(self._http_failure(name, response))
+                response.failure(self._failure_details(name, response))
                 return None
             else:
                 try:
@@ -189,7 +228,9 @@ class AuthenticatedAPIUser(HttpUser):
                     return None
                 contract_error = validator(payload)
                 if contract_error:
-                    response.failure(f"Invalid response contract: {contract_error}")
+                    response.failure(
+                        f"{self.expected_role} {name}: HTTP 200; {contract_error}"
+                    )
                     return None
                 response.success()
                 return payload
@@ -203,6 +244,7 @@ class AuthenticatedAPIUser(HttpUser):
         gevent.sleep(random.uniform(0.5, 1.25))
 
     @task(8)
+    @tag("drive-browse")
     def browse_overview_and_inspect_drive(self):
         """Overview -> recent activity -> drive inventory -> selected-drive detail."""
         summary = self._request_json(
@@ -253,6 +295,7 @@ class AuthenticatedAPIUser(HttpUser):
         )
 
     @task(2)
+    @tag("ai-health")
     def check_ai_service_status(self):
         # The Angular header refreshes this status approximately every 30 seconds.
         self._request_json(

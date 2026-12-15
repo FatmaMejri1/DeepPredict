@@ -1,41 +1,50 @@
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterModule } from '@angular/router';
 import { TelemetryService } from '../../core/services/telemetry.service';
 import { ValidationReport } from '../../core/models/telemetry.models';
+import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'app-validation',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterModule],
   template: `
     <div class="validation-page">
       <div class="page-header">
         <div>
-          <h1 class="page-title">Dataset Pre-Inference Validation</h1>
-          <p class="page-subtitle">Verify SMART telemetry compliance against the AI model requirements prior to prediction.</p>
+          <h1 class="page-title">Data validation</h1>
+          <p class="page-subtitle">Check file quality, drive compatibility, and history before adding telemetry.</p>
         </div>
       </div>
+
+      <nav class="workflow-links card" aria-label="Telemetry workflow">
+        <span>After validation:</span>
+        <a *ngIf="canRunOperations()" routerLink="/data-management" class="btn btn-secondary btn-sm">Data Management</a>
+        <a *ngIf="canRunOperations()" routerLink="/predictions" class="btn btn-primary btn-sm">Analyze drive health</a>
+        <a routerLink="/ai-benchmark" class="btn btn-secondary btn-sm">View predictive insights</a>
+      </nav>
 
       <!-- Scenarios Runner -->
       <div class="card scenarios-card">
         <div class="card-header">
-          <h3>Interactive Scenario Compliance Testing</h3>
-          <span class="badge badge-neutral">Quick Scenarios</span>
+          <h3>Try Example Files</h3>
+          <span class="badge badge-neutral">Examples</span>
         </div>
         <p class="scenarios-desc">
-          Test DeepPredict's model validation engine against standard compliance benchmarks or upload your own telemetry file.
+          See how the file checks handle common history and date issues, or choose your own telemetry file below.
         </p>
 
         <div class="scenarios-buttons">
           <button class="btn btn-secondary btn-sm" (click)="runScenario('valid')" [disabled]="loading">
-            Scenario 1: Valid 14-Day Sequence (Pass)
+            Example: Complete 14-day history
           </button>
           <button class="btn btn-secondary btn-sm" (click)="runScenario('short')" [disabled]="loading">
-            Scenario 2: Insufficient History (&lt; 14 Days)
+            Example: Short history
           </button>
           <button class="btn btn-secondary btn-sm" (click)="runScenario('gap')" [disabled]="loading">
-            Scenario 3: Excessive Gap (&gt; 3 Days Missing)
+            Example: Large date gap
           </button>
         </div>
       </div>
@@ -43,12 +52,12 @@ import { ValidationReport } from '../../core/models/telemetry.models';
       <!-- Custom Upload for Validation -->
       <div class="card upload-val-card">
         <div class="card-header">
-          <h3>Validate Custom Dataset File</h3>
+          <h3>Check a Telemetry File</h3>
         </div>
         <div class="file-pick-row">
           <input #fileInput type="file" (change)="onFileSelected($event)" accept=".csv, .json" class="file-input" />
           <button class="btn btn-primary" (click)="onValidateFile()" [disabled]="!selectedFile || loading">
-            Run Complete Model Validation
+            Check File
           </button>
         </div>
       </div>
@@ -57,13 +66,13 @@ import { ValidationReport } from '../../core/models/telemetry.models';
       <div class="card report-card" *ngIf="report">
         <div class="card-header">
           <div class="report-status-header">
-            <h3>Compliance Verification Report</h3>
+            <h3>File Check Results</h3>
             <span class="badge" [class.badge-passed]="report.ready_for_prediction" [class.badge-error]="!report.ready_for_prediction">
-              {{ report.ready_for_prediction ? 'READY FOR INFERENCE' : 'PREDICTION REJECTED' }}
+              {{ report.ready_for_prediction ? 'READY FOR ANALYSIS' : 'NEEDS CHANGES' }}
             </span>
           </div>
           <span class="compatibility-badge" *ngIf="report.model_compatibility_verified">
-            Drive Model Compatibility: <strong>VERIFIED</strong>
+            Drive compatibility: <strong>Verified</strong>
           </span>
         </div>
 
@@ -82,21 +91,21 @@ import { ValidationReport } from '../../core/models/telemetry.models';
             <span class="metric-val">{{ report.metrics.missing_days || 0 }}</span>
           </div>
           <div class="val-metric">
-            <span class="metric-label">SMART FEATURES</span>
+            <span class="metric-label">SMART readings</span>
             <span class="metric-val">{{ report.metrics.available_features }}</span>
           </div>
         </div>
 
         <!-- Checks List -->
         <div class="checks-section">
-          <h4>Constraint Verification Checks</h4>
+          <h4>File checks</h4>
           <div class="checks-list">
             <div class="check-box" *ngFor="let check of report.checks" [class.check-error]="check.status === 'error'" [class.check-warning]="check.status === 'warning'" [class.check-passed]="check.status === 'passed'">
               <div class="check-header">
                 <span class="badge" [class.badge-passed]="check.status === 'passed'" [class.badge-warning]="check.status === 'warning'" [class.badge-error]="check.status === 'error'">
                   {{ check.status }}
                 </span>
-                <span class="check-name">{{ check.name }}</span>
+                <span class="check-name">{{ checkLabel(check.name) }}</span>
               </div>
               <p class="check-msg">{{ check.message }}</p>
             </div>
@@ -105,7 +114,7 @@ import { ValidationReport } from '../../core/models/telemetry.models';
 
         <!-- Recommendations -->
         <div class="recommendations-section" *ngIf="report.recommendations?.length">
-          <h4>Model Compliance Recommendations</h4>
+          <h4>Suggested fixes</h4>
           <ul class="rec-list">
             <li *ngFor="let rec of report.recommendations">{{ rec }}</li>
           </ul>
@@ -119,6 +128,9 @@ import { ValidationReport } from '../../core/models/telemetry.models';
       flex-direction: column;
       gap: 1.5rem;
     }
+
+    .workflow-links { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .75rem 1rem; }
+    .workflow-links span { margin-right: auto; color: var(--text-muted); font-size: .82rem; }
 
     .page-header {
       .page-title {
@@ -268,6 +280,26 @@ import { ValidationReport } from '../../core/models/telemetry.models';
 })
 export class ValidationComponent {
   private telemetryService = inject(TelemetryService);
+  private authService = inject(AuthService);
+
+  readonly canRunOperations = this.authService.isITProOrSysAdmin;
+
+  checkLabel(name: string): string {
+    const labels: Record<string, string> = {
+      column_compatibility: 'Column names',
+      required_features: 'Required telemetry readings',
+      drive_model: 'Drive compatibility',
+      drive_model_compatibility: 'Drive compatibility',
+      date_order: 'Date order',
+      duplicate_dates: 'Duplicate dates',
+      numeric_values: 'Reading values',
+      negative_values: 'Negative readings',
+      missing_values: 'Missing readings',
+      date_gaps: 'Date gaps',
+      historical_coverage: 'History coverage',
+    };
+    return labels[name] ?? name.replace(/_/g, ' ');
+  }
 
   loading = false;
   selectedFile: File | null = null;

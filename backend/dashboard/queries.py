@@ -60,8 +60,8 @@ def filter_drive_queryset(queryset, filters):
     return queryset
 
 
-def disks_with_latest():
-    """Active disks, each annotated with its latest risk level/score and anomaly flag."""
+def disks_with_latest(*, include_demo_data=False):
+    """Active disks annotated with their latest risk and anomaly results."""
     risk = Prediction.objects.filter(
         resource=OuterRef("pk"), model_version__model_type=ModelType.FAILURE_PREDICTION
     ).order_by("-window_end")
@@ -71,12 +71,16 @@ def disks_with_latest():
     anomaly_exists = Prediction.objects.filter(
         resource=OuterRef("pk"), model_version__model_type=ModelType.ANOMALY_DETECTION
     )
-    last_reading = operational_metrics(
-        Metric.objects.filter(resource=OuterRef("pk"))
-    ).order_by("-timestamp")
-    resources = operational_resources(
-        Resource.objects.filter(resource_type=ResourceType.DISK, is_active=True)
+    readings = Metric.objects.filter(resource=OuterRef("pk"))
+    if not include_demo_data:
+        readings = operational_metrics(readings)
+    last_reading = readings.order_by("-timestamp")
+    resources = Resource.objects.filter(
+        resource_type=ResourceType.DISK,
+        is_active=True,
     )
+    if not include_demo_data:
+        resources = operational_resources(resources)
     return resources.annotate(
         risk_level=Subquery(risk.values("risk_level")[:1]),
         risk_score=Subquery(risk.values("score")[:1]),
@@ -87,14 +91,18 @@ def disks_with_latest():
     )
 
 
-def summary_data(filters=None):
+def summary_data(filters=None, *, include_demo_data=False):
     filters = filters or {}
-    annotated = filter_drive_queryset(disks_with_latest(), filters)
+    annotated = filter_drive_queryset(
+        disks_with_latest(include_demo_data=include_demo_data),
+        filters,
+    )
     disks = annotated
     by_status = {row["status"]: row["n"] for row in disks.values("status").annotate(n=Count("id"))}
-    data_until = operational_metrics(
-        Metric.objects.filter(resource__in=disks.values("pk"))
-    ).aggregate(m=Max("timestamp"))["m"]
+    metrics = Metric.objects.filter(resource__in=disks.values("pk"))
+    if not include_demo_data:
+        metrics = operational_metrics(metrics)
+    data_until = metrics.aggregate(m=Max("timestamp"))["m"]
     return {
         "total": sum(by_status.values()),
         "healthy": by_status.get("HEALTHY", 0),
@@ -113,11 +121,12 @@ def active_risk_thresholds():
     return version.thresholds if version else {}
 
 
-def chart_data(resource, days=90):
+def chart_data(resource, days=90, *, include_demo_data=False):
     """Everything the two charts of the detail page need, as plain lists."""
-    rows = list(operational_metrics(
-        Metric.objects.filter(resource=resource)
-    ).order_by("-timestamp")[:days])[::-1]
+    metrics = Metric.objects.filter(resource=resource)
+    if not include_demo_data:
+        metrics = operational_metrics(metrics)
+    rows = list(metrics.order_by("-timestamp")[:days])[::-1]
     smart = {
         "labels": [m.timestamp.strftime("%Y-%m-%d") for m in rows],
         "series": [{"label": label, "values": [m.values.get(key) for m in rows]}

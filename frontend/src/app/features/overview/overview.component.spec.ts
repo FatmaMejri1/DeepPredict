@@ -80,7 +80,7 @@ describe('OverviewComponent', () => {
     });
 
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('No drives are registered yet.');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No prediction runs have been recorded yet.');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No drive assessments have been recorded yet.');
     fixture.destroy();
   });
 
@@ -139,7 +139,7 @@ describe('OverviewComponent', () => {
     fixture.detectChanges();
 
     expect(element.textContent).toContain('No drives match the selected filters.');
-    expect(element.textContent).toContain('No prediction runs match the selected filters.');
+    expect(element.textContent).toContain('No assessments match the selected filters.');
     expect(element.textContent).not.toContain('No drives are registered yet.');
     fixture.destroy();
   });

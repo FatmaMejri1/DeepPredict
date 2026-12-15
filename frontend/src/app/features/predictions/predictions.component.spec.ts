@@ -27,7 +27,7 @@ describe('PredictionsComponent', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.lastResponse?.outcome).toBe('full_success');
     expect(fixture.nativeElement.querySelector('.execution-outcome')?.textContent)
-      .toContain('All requested drives were scored successfully.');
+      .toContain('All eligible drives were assessed successfully.');
     expect(fixture.nativeElement.querySelector('.execution-outcome')?.classList.contains('outcome-success')).toBe(true);
 
     (fixture.nativeElement.querySelector('.header-action button') as HTMLButtonElement).click();
@@ -97,14 +97,14 @@ describe('PredictionsComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(fixture.componentInstance.runErrorMessage).toBe('The prediction request could not be completed. Please try again.');
+    expect(fixture.componentInstance.runErrorMessage).toBe('Drive health analysis could not be completed. Please try again.');
     expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent)
-      .toContain('The prediction request could not be completed. Please try again.');
+      .toContain('Drive health analysis could not be completed. Please try again.');
     expect(fixture.nativeElement.textContent).not.toContain('private backend detail');
     fixture.destroy();
   });
 
-  it('shows active risk and anomaly thresholds from the model API', async () => {
+  it('does not expose internal risk or anomaly thresholds to operational users', async () => {
     await TestBed.configureTestingModule({
       imports: [PredictionsComponent],
       providers: [
@@ -129,14 +129,14 @@ describe('PredictionsComponent', () => {
     fixture.detectChanges();
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
 
-    expect(text).toContain('MEDIUM (0.44)');
-    expect(text).toContain('HIGH (0.71)');
-    expect(text).toContain('ANOMALY (0.08)');
-    expect(text).not.toContain('0.35');
-    expect(text).not.toContain('0.05');
+    expect(text).toContain('Analyze Drive Health');
+    expect(text).not.toContain('0.44');
+    expect(text).not.toContain('0.71');
+    expect(text).not.toContain('0.08');
+    expect(text).not.toContain('threshold');
   });
 
-  it('clearly reports thresholds when there is no active model configuration', async () => {
+  it('keeps internal thresholds hidden when no model configuration is available', async () => {
     await TestBed.configureTestingModule({
       imports: [PredictionsComponent],
       providers: [
@@ -151,7 +151,6 @@ describe('PredictionsComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Active model thresholds: Unavailable');
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Active model threshold: Unavailable');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toMatch(/threshold/i);
   });
 });

@@ -30,7 +30,7 @@ class AuditLog(models.Model):
         on_delete=models.SET_NULL,
         related_name="audit_logs",
     )
-    username = models.CharField(max_length=150, blank=True, help_text="Stored username in case user is deleted")
+    username = models.CharField(max_length=255, blank=True, help_text="Stored username in case user is deleted")
     action = models.CharField(max_length=30, choices=ActionType.choices, db_index=True)
     resource_type = models.CharField(max_length=100, blank=True, db_index=True)
     resource_id = models.CharField(max_length=150, blank=True)

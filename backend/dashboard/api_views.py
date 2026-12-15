@@ -64,7 +64,7 @@ class DashboardSummaryAPIView(APIView):
 
     def get(self, request):
         filters = parse_drive_filters(request.query_params)
-        data = summary_data(filters)
+        data = summary_data(filters, include_demo_data=True)
         top_critical = []
         for disk in data["top"]:
             top_critical.append({
@@ -100,12 +100,13 @@ class DashboardActivityAPIView(APIView):
 
     def get(self, request):
         filters = parse_drive_filters(request.query_params)
-        operational_drive_ids = operational_resources(
-            Resource.objects.filter(resource_type=ResourceType.DISK, is_active=True)
-        ).values("pk")
-        recent_predictions = Prediction.objects.filter(resource_id__in=operational_drive_ids)
+        active_drive_ids = disks_with_latest(include_demo_data=True).values("pk")
+        recent_predictions = Prediction.objects.filter(resource_id__in=active_drive_ids)
         if filters:
-            matching_drives = filter_drive_queryset(disks_with_latest(), filters).values("pk")
+            matching_drives = filter_drive_queryset(
+                disks_with_latest(include_demo_data=True),
+                filters,
+            ).values("pk")
             recent_predictions = recent_predictions.filter(resource_id__in=matching_drives)
         recent_predictions = recent_predictions.select_related(
             "resource", "model_version"
@@ -143,7 +144,7 @@ class DriveListAPIView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        queryset = disks_with_latest()
+        queryset = disks_with_latest(include_demo_data=True)
 
         search = request.query_params.get("search", "").strip()
         if search:
@@ -197,7 +198,7 @@ class DriveDetailAPIView(APIView):
 
     def get(self, request, pk):
         try:
-            disk = disks_with_latest().get(pk=pk)
+            disk = disks_with_latest(include_demo_data=True).get(pk=pk)
         except Resource.DoesNotExist:
             raise NotFound("Drive not found.")
 
@@ -227,7 +228,7 @@ class DriveTelemetryAPIView(APIView):
 
     def get(self, request, pk):
         try:
-            resource = disks_with_latest().get(pk=pk)
+            resource = disks_with_latest(include_demo_data=True).get(pk=pk)
         except Resource.DoesNotExist:
             raise NotFound("Drive not found.")
 
@@ -236,7 +237,7 @@ class DriveTelemetryAPIView(APIView):
         except (TypeError, ValueError):
             days = 90
 
-        data = chart_data(resource, days=days)
+        data = chart_data(resource, days=days, include_demo_data=True)
         return Response(data)
 
 
@@ -245,7 +246,7 @@ class DrivePredictionHistoryAPIView(APIView):
 
     def get(self, request, pk):
         try:
-            drive = disks_with_latest().get(pk=pk)
+            drive = disks_with_latest(include_demo_data=True).get(pk=pk)
         except Resource.DoesNotExist:
             raise NotFound("Drive not found.")
 
@@ -283,7 +284,7 @@ class DriveTimelineAPIView(APIView):
 
     def get(self, request, pk):
         try:
-            resource = disks_with_latest().get(pk=pk)
+            resource = disks_with_latest(include_demo_data=True).get(pk=pk)
         except Resource.DoesNotExist:
             raise NotFound("Drive not found.")
 
