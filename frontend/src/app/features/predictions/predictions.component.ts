@@ -1,10 +1,8 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { PredictionService } from '../../core/services/prediction.service';
 import { PredictionRunResponse } from '../../core/models/prediction.models';
-import { ModelService } from '../../core/services/model.service';
-import { MLModelCard } from '../../core/models/model.models';
 import { AuthService } from '../../core/services/auth.service';
 
 @Component({
@@ -15,54 +13,21 @@ import { AuthService } from '../../core/services/auth.service';
     <div class="predictions-page">
       <div class="page-header">
         <div>
-          <h1 class="page-title">AI Inference Engine</h1>
-          <p class="page-subtitle">Multi-model predictive pipeline combining sequence forecasting and telemetry anomaly detection.</p>
+          <h1 class="page-title">Analyze Drive Health</h1>
+          <p class="page-subtitle">Review current risk and unusual behavior using each drive’s stored telemetry.</p>
         </div>
         <div class="header-action" *ngIf="isITProOrSysAdmin()">
           <button class="btn btn-primary" (click)="onRunAllInference()" [disabled]="running">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polygon points="5 3 19 12 5 21 5 3"/>
             </svg>
-            <span>{{ running ? 'Executing AI Inference...' : 'Run Fleet Batch Inference' }}</span>
+            <span>{{ running ? 'Analyzing fleet…' : 'Analyze Eligible Fleet Drives' }}</span>
           </button>
         </div>
       </div>
 
-      <!-- Architecture Comparison Banner -->
-      <div class="card comparison-card">
-        <div class="card-header">
-          <h3>Dual-Model Inference Architecture</h3>
-          <span class="badge badge-neutral">Independent Analytical Pipelines</span>
-        </div>
-        <div class="models-grid">
-          <div class="model-column gru">
-            <div class="model-badge">MODEL 1: RISK_GRU.PT</div>
-            <h4>Gated Recurrent Unit (GRU) Failure Forecasting</h4>
-            <p>
-              Supervised sequence model predicting whether a drive will fail within a <strong>7-day prediction horizon</strong>.
-            </p>
-            <div class="model-constraint-tag">
-              Output: <strong>Ranking Score [0.0 - 1.0]</strong> (relative failure urgency, not probability)
-            </div>
-            <div class="thresholds-tag">
-              Active model thresholds: {{ thresholdSummary('FAILURE_PREDICTION') }}
-            </div>
-          </div>
-
-          <div class="model-column lstm">
-            <div class="model-badge">MODEL 2: ANOMALY_LSTMAE.PT</div>
-            <h4>LSTM Autoencoder (LSTM-AE) Outlier Detection</h4>
-            <p>
-              Unsupervised deep autoencoder measuring telemetry reconstruction error to flag <strong>physical degradation anomalies</strong>.
-            </p>
-            <div class="model-constraint-tag">
-              Output: <strong>Reconstruction Error</strong> compared with the active anomaly threshold
-            </div>
-            <div class="thresholds-tag">
-              Active model threshold: {{ thresholdSummary('ANOMALY_DETECTION') }}. Evaluates anomalies independently of failure timing.
-            </div>
-          </div>
-        </div>
+      <div *ngIf="!running && !lastResponse && !runErrorMessage" class="execution-outcome initial-state" role="status">
+        No fleet analysis has been run from this page yet. Start an analysis to assess eligible drives with stored telemetry.
       </div>
 
       <!-- Execution Status / Summary -->
@@ -77,19 +42,19 @@ import { AuthService } from '../../core/services/auth.service';
       </div>
       <div class="card execution-summary-card" *ngIf="lastResponse">
         <div class="card-header">
-          <h3>Batch Inference Summary</h3>
-          <span class="badge" [class.badge-passed]="lastResponse.outcome === 'full_success'"
+          <h3>Analysis Summary</h3>
+            <span class="badge" [class.badge-passed]="lastResponse.outcome === 'full_success'"
             [class.badge-warning]="lastResponse.outcome !== 'full_success'">
-            {{ lastResponse.scored_count }} Drives Scored
+            {{ lastResponse.scored_count }} drives analyzed
           </span>
         </div>
         <div class="summary-body">
           <div class="summary-stat">
-            <span class="stat-label">SUCCESSFULLY SCORED</span>
+            <span class="stat-label">SUCCESSFULLY ANALYZED</span>
             <span class="stat-val font-mono">{{ lastResponse.scored_count }}</span>
           </div>
           <div class="summary-stat">
-            <span class="stat-label">FAILED OR NOT SCORED</span>
+            <span class="stat-label">NOT ANALYZED</span>
             <span class="stat-val font-mono" [class.text-warning]="lastResponse.errors.length > 0">{{ lastResponse.errors.length }}</span>
           </div>
         </div>
@@ -98,19 +63,20 @@ import { AuthService } from '../../core/services/auth.service';
       <!-- Results Table -->
       <div class="card results-card" *ngIf="lastResponse && lastResponse.results.length > 0">
         <div class="card-header">
-          <h3>Scored Predictions Output</h3>
+          <h3>Drive Health Results</h3>
+            <small>Priority index is a relative ranking, not a probability.</small>
         </div>
         <div class="table-container">
           <table class="table">
             <thead>
               <tr>
                 <th>Drive Serial / ID</th>
-                <th>Failure Risk Level</th>
-                <th>Risk Ranking Score</th>
-                <th>Anomaly Detection</th>
-                <th>Anomaly Reconstruction Error</th>
-                <th>Telemetry Window Start</th>
-                <th>Telemetry Window End</th>
+                <th>Drive failure risk</th>
+                <th>Priority index</th>
+                <th>Unusual behavior</th>
+                <th>Behavior deviation score</th>
+                <th>History start</th>
+                <th>History end</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -127,7 +93,7 @@ import { AuthService } from '../../core/services/auth.service';
                     [class.badge-medium]="item.risk_level === 'MEDIUM'"
                     [class.badge-high]="item.risk_level === 'HIGH'"
                     [class.badge-critical]="item.risk_level === 'CRITICAL'">
-                    {{ item.risk_level }}
+                    {{ riskLabel(item.risk_level) }}
                   </span>
                 </td>
                 <td>
@@ -135,7 +101,7 @@ import { AuthService } from '../../core/services/auth.service';
                 </td>
                 <td>
                   <span class="badge" [class.badge-anomaly]="item.is_anomalous" [class.badge-neutral]="!item.is_anomalous">
-                    {{ item.is_anomalous ? 'ANOMALOUS' : 'NORMAL' }}
+                    {{ item.is_anomalous ? 'Flagged' : 'Not flagged' }}
                   </span>
                 </td>
                 <td class="font-mono">{{ item.anomaly_score | number:'1.4-4' }}</td>
@@ -153,7 +119,7 @@ import { AuthService } from '../../core/services/auth.service';
       <!-- Skipped / Constraints Warnings Table -->
       <div class="card errors-card" *ngIf="lastResponse && lastResponse.errors.length > 0">
         <div class="card-header">
-          <h3>Failed or Skipped Drives</h3>
+          <h3>Drives Not Analyzed</h3>
         </div>
         <div class="table-container">
           <table class="table">
@@ -174,6 +140,45 @@ import { AuthService } from '../../core/services/auth.service';
             </tbody>
           </table>
         </div>
+      </div>
+
+      <!-- Show the actual API response in a focused result window after analysis. -->
+      <div class="result-modal-backdrop" *ngIf="showResultWindow && lastResponse" (click)="closeResultWindow()">
+        <section class="result-modal" role="dialog" aria-modal="true" aria-labelledby="analysis-result-title" (click)="$event.stopPropagation()">
+          <div class="result-modal-header">
+            <div>
+              <p class="result-eyebrow">DRIVE HEALTH ANALYSIS</p>
+              <h2 id="analysis-result-title">{{ lastResponse.outcome === 'full_success' ? 'Analysis complete' : lastResponse.outcome === 'partial_success' ? 'Analysis partially complete' : 'Analysis could not be completed' }}</h2>
+            </div>
+            <button type="button" class="modal-close" aria-label="Close results" (click)="closeResultWindow()">×</button>
+          </div>
+
+          <p class="result-modal-message">{{ outcomeMessage(lastResponse) }}</p>
+          <div class="result-modal-summary">
+            <div><span>Drives analyzed</span><strong>{{ lastResponse.scored_count }}</strong></div>
+            <div><span>Not analyzed</span><strong>{{ lastResponse.errors.length }}</strong></div>
+          </div>
+
+          <div class="modal-results" *ngIf="lastResponse.results.length">
+            <h3>Results</h3>
+            <div class="modal-result-row" *ngFor="let item of lastResponse.results">
+              <a [routerLink]="['/drives', item.resource_id]" (click)="closeResultWindow()">{{ item.identifier }}</a>
+              <span>Risk: {{ riskLabel(item.risk_level) }} · Priority {{ item.risk_score | number:'1.3-3' }}</span>
+              <span>Unusual behavior: {{ item.is_anomalous ? 'Flagged' : 'Not flagged' }}</span>
+            </div>
+          </div>
+
+          <div class="modal-errors" *ngIf="lastResponse.errors.length">
+            <h3>Drives needing attention</h3>
+            <div class="modal-result-row" *ngFor="let item of lastResponse.errors">
+              <strong>{{ item.identifier }}</strong><span>{{ item.error }}</span>
+            </div>
+          </div>
+
+          <div class="result-modal-footer">
+            <button type="button" class="btn btn-primary" (click)="closeResultWindow()">Close results</button>
+          </div>
+        </section>
       </div>
     </div>
   `,
@@ -212,67 +217,7 @@ import { AuthService } from '../../core/services/auth.service';
       }
     }
 
-    .comparison-card {
-      .models-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-        gap: 1.5rem;
-        margin-top: 0.5rem;
-
-        .model-column {
-          padding: 1.25rem;
-          border-radius: var(--radius-sm);
-          border: 1px solid var(--border-color);
-          display: flex;
-          flex-direction: column;
-          gap: 0.5rem;
-
-          &.gru {
-            background: #f8fafc;
-            border-top: 4px solid var(--primary);
-          }
-
-          &.lstm {
-            background: #f8fafc;
-            border-top: 4px solid var(--anomaly);
-          }
-
-          .model-badge {
-            font-size: 0.7rem;
-            font-weight: 700;
-            color: var(--text-muted);
-            letter-spacing: 0.05em;
-          }
-
-          h4 {
-            font-size: 1rem;
-            font-weight: 600;
-            color: #0f172a;
-          }
-
-          p {
-            font-size: 0.825rem;
-            color: var(--text-muted);
-            line-height: 1.4;
-          }
-
-          .model-constraint-tag {
-            font-size: 0.8rem;
-            color: #1e3a8a;
-            background: #eff6ff;
-            padding: 0.4rem 0.65rem;
-            border-radius: 4px;
-            margin-top: 0.5rem;
-          }
-
-          .thresholds-tag {
-            font-size: 0.75rem;
-            color: var(--text-muted);
-          }
-        }
-      }
-    }
-
+    .initial-state { color: var(--text-muted); }
     .execution-summary-card {
       .summary-body {
         display: flex;
@@ -297,11 +242,52 @@ import { AuthService } from '../../core/services/auth.service';
       color: var(--primary);
       &:hover { text-decoration: underline; }
     }
+    .result-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      display: grid;
+      place-items: center;
+      padding: 1rem;
+      background: rgba(15, 23, 42, .58);
+    }
+    .result-modal {
+      width: min(680px, 100%);
+      max-height: min(85vh, 760px);
+      overflow: auto;
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 1.25rem;
+      background: #fff;
+      box-shadow: 0 24px 70px rgba(15, 23, 42, .25);
+    }
+    .result-modal-header, .result-modal-summary, .result-modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .result-modal-header h2 { margin: .2rem 0 0; color: #0f172a; font-size: 1.25rem; }
+    .result-eyebrow { margin: 0; color: var(--text-muted); font-size: .7rem; font-weight: 700; letter-spacing: .08em; }
+    .modal-close { border: 0; background: transparent; color: var(--text-muted); cursor: pointer; font-size: 1.7rem; line-height: 1; }
+    .result-modal-message { color: var(--text-muted); }
+    .result-modal-summary { justify-content: flex-start; margin: 1rem 0; }
+    .result-modal-summary div { min-width: 130px; padding: .75rem; border-radius: var(--radius-sm); background: #f8fafc; }
+    .result-modal-summary span, .result-modal-summary strong { display: block; }
+    .result-modal-summary span { color: var(--text-muted); font-size: .75rem; }
+    .result-modal-summary strong { margin-top: .25rem; color: #0f172a; font-size: 1.35rem; }
+    .modal-results h3, .modal-errors h3 { margin: 1rem 0 .5rem; font-size: .95rem; }
+    .modal-result-row { display: grid; grid-template-columns: minmax(110px, .7fr) 1fr 1fr; gap: .65rem; padding: .65rem 0; border-top: 1px solid var(--border-color); font-size: .85rem; }
+    .modal-result-row a { color: var(--primary); font-weight: 700; }
+    .modal-errors .modal-result-row { grid-template-columns: minmax(110px, .7fr) 1fr; }
+    .result-modal-footer { justify-content: flex-end; margin-top: 1rem; }
+    @media (max-width: 600px) {
+      .modal-result-row, .modal-errors .modal-result-row { grid-template-columns: 1fr; gap: .25rem; }
+    }
   `],
 })
-export class PredictionsComponent implements OnInit {
+export class PredictionsComponent {
   private predictionService = inject(PredictionService);
-  private modelService = inject(ModelService);
   private authService = inject(AuthService);
 
   readonly isITProOrSysAdmin = this.authService.isITProOrSysAdmin;
@@ -309,38 +295,28 @@ export class PredictionsComponent implements OnInit {
   running = false;
   lastResponse: PredictionRunResponse | null = null;
   runErrorMessage = '';
-  models: MLModelCard[] = [];
+  showResultWindow = false;
 
-  ngOnInit(): void {
-    this.modelService.getModels().subscribe({
-      next: (models) => { this.models = models; },
-      error: () => { this.models = []; },
-    });
-  }
-
-  thresholdSummary(modelType: MLModelCard['model_type']): string {
-    const model = this.models.find((candidate) => candidate.model_type === modelType && candidate.is_active);
-    if (!model) return 'Unavailable';
-    const available = Object.entries(model.thresholds ?? {}).filter(
-      ([, value]) => typeof value === 'number' && Number.isFinite(value),
-    );
-    return available.length
-      ? available.map(([name, value]) => `${name.toUpperCase()} (${value})`).join(', ')
-      : 'Unavailable';
+  closeResultWindow(): void {
+    this.showResultWindow = false;
   }
 
   outcomeMessage(response: PredictionRunResponse): string {
     if (response.outcome === 'full_success') {
-      return 'All requested drives were scored successfully.';
+            return 'All eligible drives were assessed successfully.';
     }
     if (response.outcome === 'partial_success') {
       return `Partial success: ${response.scored_count} drives scored; ${response.errors.length} could not be scored.`;
     }
-    return response.message || 'Prediction run failed. No drives were successfully scored.';
+    return response.message || 'Drive health analysis could not be completed.';
   }
 
   isSkipped(code: string): boolean {
     return code === 'no_new_prediction' || code === 'insufficient_history';
+  }
+
+  riskLabel(level: string | null): string {
+    return level ? level.charAt(0) + level.slice(1).toLowerCase() : 'Not assessed';
   }
 
   onRunAllInference(): void {
@@ -350,6 +326,7 @@ export class PredictionsComponent implements OnInit {
     this.predictionService.runPrediction().subscribe({
       next: (resp) => {
         this.lastResponse = resp;
+        this.showResultWindow = true;
         this.running = false;
       },
       error: (error) => {
@@ -357,8 +334,9 @@ export class PredictionsComponent implements OnInit {
         if (response && ['full_success', 'partial_success', 'complete_failure'].includes(response.outcome)
             && Array.isArray(response.results) && Array.isArray(response.errors)) {
           this.lastResponse = response;
+          this.showResultWindow = true;
         } else {
-          this.runErrorMessage = 'The prediction request could not be completed. Please try again.';
+          this.runErrorMessage = 'Drive health analysis could not be completed. Please try again.';
         }
         this.running = false;
       },

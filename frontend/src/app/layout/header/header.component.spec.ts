@@ -57,7 +57,7 @@ describe('HeaderComponent', () => {
     };
   }
 
-  it('shows online status and the model version from the health response', async () => {
+  it('shows operational monitoring status without exposing the model version', async () => {
     const { fixture } = await render(() => of({
       status: 'online',
       model_version: 'gru-ae-v1',
@@ -66,8 +66,8 @@ describe('HeaderComponent', () => {
     const status = (fixture.nativeElement as HTMLElement).querySelector('.system-status-indicator');
 
     expect(status?.classList.contains('is-online')).toBe(true);
-    expect(status?.textContent).toContain('Predictive Engine Online');
-    expect(status?.textContent).toContain('gru-ae-v1');
+    expect(status?.textContent).toContain('Predictive Monitoring Active');
+    expect(status?.textContent).not.toContain('gru-ae-v1');
     fixture.destroy();
   });
 
@@ -76,8 +76,7 @@ describe('HeaderComponent', () => {
     const status = (fixture.nativeElement as HTMLElement).querySelector('.system-status-indicator');
 
     expect(status?.classList.contains('is-offline')).toBe(true);
-    expect(status?.textContent).toContain('Predictive Engine Offline');
-    expect(status?.textContent).toContain('Health check unavailable');
+    expect(status?.textContent).toContain('Predictive Monitoring Unavailable');
     fixture.destroy();
   });
 

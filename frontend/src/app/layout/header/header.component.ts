@@ -22,9 +22,6 @@ import { AuthService } from '../../core/services/auth.service';
         <div class="system-status-indicator" [class.is-online]="aiStatus === 'online'" [class.is-offline]="aiStatus === 'offline'" [class.is-checking]="aiStatus === 'checking'" role="status" aria-live="polite">
           <span class="status-dot"></span>
           <span class="status-label">{{ aiStatusLabel }}</span>
-          <span class="status-constraints" title="Models use the current 22 SMART features and existing prediction windows">
-            {{ aiModelVersion || (aiStatus === 'offline' ? 'Health check unavailable' : 'GRU & LSTM-AE') }}
-          </span>
         </div>
       </div>
       <div class="header-actions">
@@ -230,13 +227,12 @@ export class HeaderComponent implements OnInit {
   });
 
   aiStatus: 'checking' | 'online' | 'offline' = 'checking';
-  aiModelVersion: string | null = null;
   readonly unreadCount$ = this.alertService.unreadCount$;
 
   get aiStatusLabel(): string {
-    if (this.aiStatus === 'online') return 'Predictive Engine Online';
-    if (this.aiStatus === 'offline') return 'Predictive Engine Offline';
-    return 'Checking AI service';
+    if (this.aiStatus === 'online') return 'Predictive Monitoring Active';
+    if (this.aiStatus === 'offline') return 'Predictive Monitoring Unavailable';
+    return 'Checking monitoring status';
   }
 
   ngOnInit(): void {
@@ -256,12 +252,10 @@ export class HeaderComponent implements OnInit {
     this.dashboardService.getInferenceHealth().subscribe({
       next: (health) => {
         this.aiStatus = health.status;
-        this.aiModelVersion = health.model_version;
         this.changeDetector.markForCheck();
       },
       error: () => {
         this.aiStatus = 'offline';
-        this.aiModelVersion = null;
         this.changeDetector.markForCheck();
       },
     });

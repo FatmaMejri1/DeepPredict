@@ -49,7 +49,6 @@ def main():
     owner = uuid.uuid4().hex
     if len(owner) != 32 or any(character not in "0123456789abcdef" for character in owner):
         raise SystemExit("Could not generate a valid isolated run owner.")
-    os.environ["DB_ENGINE"] = "sqlite"
     os.environ["DEEPPREDICT_FULL_REGRESSION_OWNER"] = owner
     os.environ["DJANGO_SETTINGS_MODULE"] = "config.full_regression_settings"
     backend_directory = Path(__file__).resolve(strict=True).parent

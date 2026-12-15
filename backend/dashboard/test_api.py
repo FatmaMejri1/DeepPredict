@@ -150,7 +150,7 @@ class DashboardAPITests(TestCase):
         self.assertIn("healthy", resp.data)
         self.assertIn("top_critical", resp.data)
 
-    def test_training_and_demo_records_are_excluded_from_operational_endpoints(self):
+    def test_dashboard_read_endpoints_include_training_and_demo_records(self):
         now = datetime.now(timezone.utc)
         demo_drive = Resource.objects.create(
             name="Training sample", identifier="TRAINING-DEMO-001",
@@ -184,24 +184,36 @@ class DashboardAPITests(TestCase):
         alerts = self.client.get("/api/alerts/")
         unread = self.client.get("/api/alerts/unread-count/")
 
-        self.assertEqual(drives.data["count"], 1)
-        self.assertEqual([row["identifier"] for row in drives.data["results"]], [self.disk.identifier])
-        self.assertEqual(summary.data["total"], 1)
-        self.assertEqual(summary.data["data_until"], self.metric.timestamp.isoformat())
-        self.assertEqual({row["drive_identifier"] for row in activity.data["results"]}, {self.disk.identifier})
+        self.assertEqual(drives.data["count"], 3)
+        self.assertEqual(
+            {row["identifier"] for row in drives.data["results"]},
+            {self.disk.identifier, demo_drive.identifier, replay_drive.identifier},
+        )
+        self.assertEqual(summary.data["total"], 3)
+        self.assertEqual(summary.data["high_risk"], 2)
+        self.assertEqual(summary.data["data_until"], now.isoformat())
+        self.assertTrue(
+            {demo_drive.identifier, replay_drive.identifier}.issubset(
+                {row["identifier"] for row in summary.data["top_critical"]}
+            )
+        )
+        self.assertEqual(
+            {row["drive_identifier"] for row in activity.data["results"]},
+            {self.disk.identifier, demo_drive.identifier, replay_drive.identifier},
+        )
         self.assertEqual(alerts.data["count"], 0)
         self.assertEqual(unread.data["count"], 0)
         self.assertEqual(
             self.client.get(f"/api/drives/{demo_drive.pk}/").status_code,
-            status.HTTP_404_NOT_FOUND,
+            status.HTTP_200_OK,
         )
         self.assertEqual(
             self.client.get(f"/api/drives/{replay_drive.pk}/telemetry/").status_code,
-            status.HTTP_404_NOT_FOUND,
+            status.HTTP_200_OK,
         )
         self.assertEqual(
             self.client.get(f"/api/drives/{demo_drive.pk}/timeline/").status_code,
-            status.HTTP_404_NOT_FOUND,
+            status.HTTP_200_OK,
         )
 
     def test_prediction_and_telemetry_upload_reject_training_resources(self):

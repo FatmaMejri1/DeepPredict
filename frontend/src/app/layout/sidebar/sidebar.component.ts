@@ -18,13 +18,13 @@ import { AuthService } from '../../core/services/auth.service';
           </div>
           <div class="brand-text" *ngIf="!collapsed">
             <span class="brand-name">DeepPredict</span>
-            <span class="brand-tag">Enterprise AI</span>
+            <span class="brand-tag">Drive Health Monitoring</span>
           </div>
         </div>
       </div>
 
       <nav class="sidebar-nav">
-        <div class="nav-section-title" *ngIf="!collapsed">FLEET MONITORING</div>
+        <div class="nav-section-title" *ngIf="!collapsed">OVERVIEW</div>
         <a routerLink="/overview" routerLinkActive="active" class="nav-item" title="Overview">
           <span class="nav-icon">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -35,25 +35,28 @@ import { AuthService } from '../../core/services/auth.service';
           <span class="nav-label" *ngIf="!collapsed">Overview</span>
         </a>
 
-        <a routerLink="/drives" routerLinkActive="active" class="nav-item" title="Drives Inventory">
+        <div class="nav-section-title" *ngIf="!collapsed">FLEET</div>
+        <a routerLink="/drives" routerLinkActive="active" class="nav-item" title="Fleet">
           <span class="nav-icon">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect width="20" height="8" x="2" y="3" rx="2"/><rect width="20" height="8" x="2" y="13" rx="2"/>
               <circle cx="6" cy="7" r="1" fill="currentColor"/><circle cx="6" cy="17" r="1" fill="currentColor"/>
             </svg>
           </span>
-          <span class="nav-label" *ngIf="!collapsed">Drives Inventory</span>
+          <span class="nav-label" *ngIf="!collapsed">Fleet</span>
         </a>
 
-        <a routerLink="/high-risk-drives" routerLinkActive="active" class="nav-item" title="High-Risk Drives">
+        <div class="nav-section-title" *ngIf="!collapsed">DATA MANAGEMENT</div>
+        <a routerLink="/data-management" routerLinkActive="active" class="nav-item" title="Data Management">
           <span class="nav-icon" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 3 2.8 20h18.4L12 3Z"/><path d="M12 9v4m0 3h.01"/>
+              <path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/>
             </svg>
           </span>
-          <span class="nav-label" *ngIf="!collapsed">High-Risk Drives</span>
+          <span class="nav-label" *ngIf="!collapsed">Data Management</span>
         </a>
 
+        <div class="nav-section-title" *ngIf="!collapsed">ALERTS</div>
         <a routerLink="/alerts" routerLinkActive="active" class="nav-item" title="Alerts">
           <span class="nav-icon" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -63,43 +66,14 @@ import { AuthService } from '../../core/services/auth.service';
           <span class="nav-label" *ngIf="!collapsed">Alerts</span>
         </a>
 
-        <div class="nav-section-title" *ngIf="!collapsed">AI & TELEMETRY</div>
-        <a *ngIf="isITProOrSysAdmin()" routerLink="/upload" routerLinkActive="active" class="nav-item" title="Upload Telemetry">
+        <div class="nav-section-title" *ngIf="!collapsed">INSIGHTS</div>
+        <a routerLink="/ai-benchmark" routerLinkActive="active" class="nav-item" title="Predictive Insights">
           <span class="nav-icon">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>
+              <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.8 1.8-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V20h-2.55v-.1a1.7 1.7 0 0 0-1.03-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-1.8-1.8.06-.06A1.7 1.7 0 0 0 8.1 15a1.7 1.7 0 0 0-1.56-1.03H6v-2.55h.1A1.7 1.7 0 0 0 7.66 10a1.7 1.7 0 0 0-.34-1.88l-.06-.06 1.8-1.8.06.06A1.7 1.7 0 0 0 11 6.66V6h2.55v.1A1.7 1.7 0 0 0 14.6 7.66a1.7 1.7 0 0 0 1.88-.34l.06-.06 1.8 1.8-.06.06A1.7 1.7 0 0 0 18.0 11H19v2.55h-.1A1.7 1.7 0 0 0 19.4 15Z"/>
             </svg>
           </span>
-          <span class="nav-label" *ngIf="!collapsed">Upload Telemetry</span>
-        </a>
-
-        <a routerLink="/validation" routerLinkActive="active" class="nav-item" title="Data Validation">
-          <span class="nav-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="m9 11 3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
-            </svg>
-          </span>
-          <span class="nav-label" *ngIf="!collapsed">Data Validation</span>
-        </a>
-
-        <a *ngIf="isITProOrSysAdmin()" routerLink="/predictions" routerLinkActive="active" class="nav-item" title="Inference Engine">
-          <span class="nav-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="m13 2-2 2.5V8l3 3-5 5H4v4.5L2 22"/><path d="m14 14 3-3V7l-2-2.5L17 2"/>
-              <circle cx="18" cy="18" r="3"/>
-            </svg>
-          </span>
-          <span class="nav-label" *ngIf="!collapsed">Inference & Scoring</span>
-        </a>
-
-        <a routerLink="/models" routerLinkActive="active" class="nav-item" title="ML Models">
-          <span class="nav-icon">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/>
-              <path d="M12 6v6l4 2"/>
-            </svg>
-          </span>
-          <span class="nav-label" *ngIf="!collapsed">Model Registry</span>
+          <span class="nav-label" *ngIf="!collapsed">Predictive Insights</span>
         </a>
 
         <div class="nav-section-title" *ngIf="!collapsed && isSysAdmin()">ADMINISTRATION</div>
@@ -120,6 +94,15 @@ import { AuthService } from '../../core/services/auth.service';
             </svg>
           </span>
           <span class="nav-label" *ngIf="!collapsed">Audit Logs</span>
+        </a>
+
+        <a *ngIf="isSysAdmin()" routerLink="/system-diagnostics" routerLinkActive="active" class="nav-item" title="System Diagnostics">
+          <span class="nav-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-4 4"/>
+            </svg>
+          </span>
+          <span class="nav-label" *ngIf="!collapsed">System Diagnostics</span>
         </a>
 
       </nav>
@@ -315,7 +298,6 @@ export class SidebarComponent {
   readonly currentUser = this.authService.currentUser;
   readonly isSysAdmin = this.authService.isSysAdmin;
   readonly isOperator = this.authService.isOperator;
-  readonly isITProOrSysAdmin = this.authService.isITProOrSysAdmin;
 
   readonly userInitials = computed(() => {
     const username = this.currentUser()?.username || 'U';

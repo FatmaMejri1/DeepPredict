@@ -6,9 +6,18 @@ import tempfile
 import uuid
 from pathlib import Path
 
-# Force the E2E settings module to construct SQLite settings before Django's
-# connection handler is initialized; it must never inherit a PostgreSQL target.
-os.environ["DB_ENGINE"] = "sqlite"
+# Build the shared settings with inert PostgreSQL values, then explicitly
+# replace the database with an isolated SQLite test database below.
+os.environ.update(
+    {
+        "DB_ENGINE": "postgres",
+        "POSTGRES_DB": "deeppredict_test_bootstrap",
+        "POSTGRES_USER": "deeppredict_test_bootstrap",
+        "POSTGRES_PASSWORD": "not-used",
+        "POSTGRES_HOST": "127.0.0.1",
+        "POSTGRES_PORT": "1",
+    }
+)
 
 from .settings import *  # noqa: F403,E402
 
@@ -18,8 +27,9 @@ SECURE_SSL_REDIRECT = False
 
 
 DATABASES = copy.deepcopy(DATABASES)  # noqa: F405
-if DATABASES["default"]["ENGINE"] != "django.db.backends.sqlite3":
-    raise RuntimeError("E2E bootstrap did not select SQLite.")
+DATABASES["default"] = {
+    "ENGINE": "django.db.backends.sqlite3",
+}
 
 E2E_TEST_MODE = True
 _is_full_regression_bootstrap = (
@@ -40,4 +50,7 @@ _directory_prefix = (
 )
 E2E_TEST_DB_DIRECTORY = E2E_TEST_TEMP_ROOT / f"{_directory_prefix}{E2E_TEST_DB_OWNER}"
 E2E_TEST_DB_PATH = E2E_TEST_DB_DIRECTORY / "test.sqlite3"
+DATABASES["default"]["NAME"] = str(
+    E2E_TEST_DB_DIRECTORY / "application.sqlite3"
+)
 DATABASES["default"].setdefault("TEST", {})["NAME"] = str(E2E_TEST_DB_PATH)

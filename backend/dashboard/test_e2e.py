@@ -473,12 +473,12 @@ class AngularDeepPredictE2ETests(StaticLiveServerTestCase):
         self.page.reload()
         self._check("IT_PRO refresh stays on overview", self.page.url.endswith("/overview"), self.page.url)
         self.page.locator(".kpi-grid").wait_for(state="visible", timeout=20_000)
-        self.page.goto(f"http://127.0.0.1:{self.angular_port}/upload")
-        self.page.get_by_role("heading", name="Upload SMART Telemetry").wait_for(state="visible")
+        self.page.goto(f"http://127.0.0.1:{self.angular_port}/data-management")
+        self.page.get_by_role("heading", name="Data Management").wait_for(state="visible")
         self.page.reload()
-        self.page.get_by_role("heading", name="Upload SMART Telemetry").wait_for(state="visible")
+        self.page.get_by_role("heading", name="Data Management").wait_for(state="visible")
         self.page.goto(f"http://127.0.0.1:{self.angular_port}/predictions")
-        self.page.get_by_role("heading", name="AI Inference Engine").wait_for(state="visible")
+        self.page.get_by_role("heading", name="Analyze Drive Health").wait_for(state="visible")
         self.page.goto(f"http://127.0.0.1:{self.angular_port}/overview")
         self.page.locator(".kpi-grid").wait_for(state="visible")
 
@@ -487,8 +487,8 @@ class AngularDeepPredictE2ETests(StaticLiveServerTestCase):
             "HEALTHY": "1",
             "WARNING": "0",
             "HIGH RISK / CRITICAL": "1",
-            "ANOMALOUS DRIVES": "1",
-            "NOT SCORED": "1",
+            "UNUSUAL BEHAVIOR": "1",
+            "NOT ASSESSED": "1",
         }
         for label, expected in expected_kpis.items():
             card = self.page.locator(".kpi-card").filter(has_text=label)
@@ -496,8 +496,8 @@ class AngularDeepPredictE2ETests(StaticLiveServerTestCase):
             self._check(f"Dashboard KPI {label}", actual == expected, f"expected {expected}, got {actual}")
 
         self.page.get_by_label("Drive status").select_option("HIGH_RISK")
-        self.page.get_by_label("Failure risk").select_option("HIGH")
-        self.page.get_by_label("Anomaly").select_option("true")
+        self.page.get_by_label("Drive failure risk").select_option("HIGH")
+        self.page.get_by_label("Unusual behavior").select_option("true")
         self.page.wait_for_function(
             """() => document.querySelector('.kpi-card.total .kpi-value')?.textContent?.trim() === '1'"""
         )
@@ -515,7 +515,7 @@ class AngularDeepPredictE2ETests(StaticLiveServerTestCase):
         )
 
         self._screenshot("angular_01_itpro_overview")
-        self.page.get_by_role("link", name="Drives Inventory").click()
+        self.page.get_by_role("link", name="Fleet").click()
         row = self.page.locator("tr").filter(has_text="DP-E2E-RISK-001")
         row.wait_for(state="visible")
         self._check("Drive list shows high-risk drive", row.get_by_text("HIGH", exact=True).count() == 1)
@@ -571,7 +571,7 @@ class AngularDeepPredictE2ETests(StaticLiveServerTestCase):
         self._check("Operator has no write actions on overview", self.page.get_by_role("link", name="Upload Telemetry").count() == 0)
         self._screenshot("angular_04_operator_overview")
 
-        self.page.get_by_role("link", name="Drives Inventory").click()
+        self.page.get_by_role("link", name="Fleet").click()
         self.page.locator("tr").filter(has_text="DP-E2E-RISK-001").wait_for(state="visible")
         self.page.get_by_role("link", name="DP-E2E-RISK-001").click()
         self.page.locator(".drive-title").wait_for(state="visible")

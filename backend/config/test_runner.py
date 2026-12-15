@@ -280,7 +280,14 @@ class IsolatedDiscoverRunner(DiscoverRunner):
             # Path-based identity checks and unlink aren't atomic on Windows.
             # The remaining check-to-unlink race is constrained to this
             # exclusively created, owner-marked run directory; never recurse.
-            self._e2e_database.unlink()
+            for attempt in range(10):
+                try:
+                    self._e2e_database.unlink()
+                    break
+                except PermissionError as exc:
+                    if getattr(exc, "winerror", None) != 32 or attempt == 9:
+                        raise
+                    time.sleep(0.1 * (attempt + 1))
         for suffix in ("-journal", "-wal", "-shm"):
             sidecar = Path(f"{self._e2e_database}{suffix}")
             if sidecar.exists():

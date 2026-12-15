@@ -1,0 +1,182 @@
+{
+  "suite": "DeepPredict Angular E2E",
+  "target": "http://127.0.0.1:54180",
+  "run_at": "2026-12-15T08:33:16.448710+00:00",
+  "summary": {
+    "total": 3,
+    "passed": 3,
+    "failed": 0
+  },
+  "results": [
+    {
+      "scenario": "it pro dashboard drive risk and charts",
+      "passed": true,
+      "error": "",
+      "started_at": "2026-12-15T08:33:00.966952+00:00",
+      "finished_at": "2026-12-15T08:33:04.743923+00:00",
+      "screenshots": [
+        "backend/evidence/e2e/full-regression-e48b6865ef474dbcbcec9190039c38b9/angular_01_itpro_overview.png",
+        "backend/evidence/e2e/full-regression-e48b6865ef474dbcbcec9190039c38b9/angular_02_drives_list.png",
+        "backend/evidence/e2e/full-regression-e48b6865ef474dbcbcec9190039c38b9/angular_03_drive_detail.png"
+      ],
+      "checks": [
+        {
+          "name": "IT_PRO refresh stays on overview",
+          "passed": true,
+          "detail": "http://127.0.0.1:54180/overview"
+        },
+        {
+          "name": "Dashboard KPI TOTAL MONITORED DRIVES",
+          "passed": true,
+          "detail": "expected 2, got 2"
+        },
+        {
+          "name": "Dashboard KPI HEALTHY",
+          "passed": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "Dashboard KPI WARNING",
+          "passed": true,
+          "detail": "expected 0, got 0"
+        },
+        {
+          "name": "Dashboard KPI HIGH RISK / CRITICAL",
+          "passed": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "Dashboard KPI UNUSUAL BEHAVIOR",
+          "passed": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "Dashboard KPI NOT ASSESSED",
+          "passed": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "Dashboard filters update KPIs",
+          "passed": true,
+          "detail": "1"
+        },
+        {
+          "name": "Dashboard filters update recent activity",
+          "passed": true,
+          "detail": "DP-E2E-RISK-001\nE2E High Risk Drive\nUnusual behavior\nFLAGGED\nDec 15, 2026, 9:33:00\u202fAM\nDP-E2E-RISK-001\nE2E High Risk Drive\nDrive failure risk\nHIGH\nDec 15, 2026, 9:33:00\u202fAM"
+        },
+        {
+          "name": "Drive list shows high-risk drive",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Drive detail shows selected serial",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Drive detail shows HIGH risk",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "SMART and risk charts rendered",
+          "passed": true,
+          "detail": "found 2 canvases"
+        }
+      ]
+    },
+    {
+      "scenario": "operator read only access",
+      "passed": true,
+      "error": "",
+      "started_at": "2026-12-15T08:33:06.826351+00:00",
+      "finished_at": "2026-12-15T08:33:12.096548+00:00",
+      "screenshots": [
+        "backend/evidence/e2e/full-regression-e48b6865ef474dbcbcec9190039c38b9/angular_04_operator_overview.png",
+        "backend/evidence/e2e/full-regression-e48b6865ef474dbcbcec9190039c38b9/angular_05_operator_drive_detail.png"
+      ],
+      "checks": [
+        {
+          "name": "Operator login tokens are stored before refresh",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Operator refresh stays on overview",
+          "passed": true,
+          "detail": "http://127.0.0.1:54180/overview"
+        },
+        {
+          "name": "Operator cannot see admin navigation",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Operator has no write actions on overview",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Operator cannot run a drive prediction",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Operator prediction API write is denied",
+          "passed": true,
+          "detail": "{'prediction': 403, 'predictionBody': '{\"detail\":\"IT Professional or System Administrator role is required.\"}', 'upload': 403, 'uploadBody': '{\"detail\":\"IT Professional or System Administrator role is required.\"}'}"
+        },
+        {
+          "name": "Operator telemetry upload API write is denied",
+          "passed": true,
+          "detail": "{'prediction': 403, 'predictionBody': '{\"detail\":\"IT Professional or System Administrator role is required.\"}', 'upload': 403, 'uploadBody': '{\"detail\":\"IT Professional or System Administrator role is required.\"}'}"
+        }
+      ]
+    },
+    {
+      "scenario": "sysadmin navigation and user management",
+      "passed": true,
+      "error": "",
+      "started_at": "2026-12-15T08:33:14.131698+00:00",
+      "finished_at": "2026-12-15T08:33:16.448383+00:00",
+      "screenshots": [
+        "backend/evidence/e2e/full-regression-e48b6865ef474dbcbcec9190039c38b9/angular_06_sysadmin_overview.png",
+        "backend/evidence/e2e/full-regression-e48b6865ef474dbcbcec9190039c38b9/angular_07_sysadmin_users.png"
+      ],
+      "checks": [
+        {
+          "name": "SYSADMIN refresh stays on overview",
+          "passed": true,
+          "detail": "http://127.0.0.1:54180/overview"
+        },
+        {
+          "name": "Sysadmin sees administration navigation",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "Sysadmin can open user management",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "User management lists e2e_itpro",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "User management lists e2e_operator",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "name": "User management lists e2e_sysadmin",
+          "passed": true,
+          "detail": ""
+        }
+      ]
+    }
+  ]
+}

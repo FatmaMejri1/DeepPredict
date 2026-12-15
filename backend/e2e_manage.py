@@ -127,7 +127,6 @@ def main():
     _validate_arguments(sys.argv[1:])
 
     # These assignments must happen before importing Django's management layer.
-    os.environ["DB_ENGINE"] = "sqlite"
     os.environ["DJANGO_SETTINGS_MODULE"] = "config.e2e_settings"
 
     from django.core.management import execute_from_command_line

@@ -18,7 +18,7 @@ import { AuthService } from '../../core/services/auth.service';
         <div>
           <h1 class="page-title">Fleet Health Overview</h1>
           <p class="page-subtitle">
-            Predictive monitoring for drives registered in DeepPredict.
+            Fleet health, emerging risks, and recent drive assessments.
             <span *ngIf="summary?.data_until" class="telemetry-timestamp">
               Telemetry recorded up to: <strong>{{ summary?.data_until | date:'mediumDate' }}</strong>
             </span>
@@ -34,7 +34,7 @@ import { AuthService } from '../../core/services/auth.service';
             </button>
           </div>
           <div class="header-actions" *ngIf="isITProOrSysAdmin()">
-            <a routerLink="/upload" class="btn btn-secondary btn-sm">
+            <a routerLink="/data-management" class="btn btn-secondary btn-sm">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>
               </svg>
@@ -44,7 +44,7 @@ import { AuthService } from '../../core/services/auth.service';
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <polygon points="5 3 19 12 5 21 5 3"/>
               </svg>
-              Run Inference
+              Analyze Drive Health
             </a>
           </div>
         </div>
@@ -61,22 +61,22 @@ import { AuthService } from '../../core/services/auth.service';
           </select>
         </div>
         <div class="filter-control">
-          <label for="dashboard-risk-filter">Failure risk</label>
+          <label for="dashboard-risk-filter">Drive failure risk</label>
           <select id="dashboard-risk-filter" class="form-select" [(ngModel)]="filters.risk_level" (ngModelChange)="onFiltersChanged()">
             <option value="">All risk levels</option>
             <option value="CRITICAL">Critical</option>
             <option value="HIGH">High</option>
             <option value="MEDIUM">Medium</option>
             <option value="LOW">Low</option>
-            <option value="NOT_SCORED">Not scored</option>
+            <option value="NOT_SCORED">Not assessed</option>
           </select>
         </div>
         <div class="filter-control">
-          <label for="dashboard-anomaly-filter">Anomaly</label>
+          <label for="dashboard-anomaly-filter">Unusual behavior</label>
           <select id="dashboard-anomaly-filter" class="form-select" [(ngModel)]="filters.is_anomalous" (ngModelChange)="onFiltersChanged()">
             <option value="">All assessments</option>
-            <option value="true">Anomalous</option>
-            <option value="false">Normal or not evaluated</option>
+            <option value="true">Flagged as unusual</option>
+            <option value="false">Not flagged</option>
           </select>
         </div>
         <button *ngIf="hasActiveFilters" type="button" class="btn btn-secondary btn-sm clear-filters" (click)="clearFilters()">
@@ -98,7 +98,7 @@ import { AuthService } from '../../core/services/auth.service';
         <div class="kpi-card total">
           <div class="kpi-label">TOTAL MONITORED DRIVES</div>
           <div class="kpi-value">{{ summary.total }}</div>
-          <div class="kpi-subtext">Active fleet storage units</div>
+          <div class="kpi-subtext">Registered drives</div>
         </div>
 
         <div class="kpi-card healthy">
@@ -110,25 +110,25 @@ import { AuthService } from '../../core/services/auth.service';
         <div class="kpi-card warning">
           <div class="kpi-label">WARNING</div>
           <div class="kpi-value">{{ summary.warning }}</div>
-          <div class="kpi-subtext">Moderate wear / attention</div>
+          <div class="kpi-subtext">Requires attention</div>
         </div>
 
         <div class="kpi-card high-risk">
           <div class="kpi-label">HIGH RISK / CRITICAL</div>
           <div class="kpi-value">{{ summary.high_risk }}</div>
-          <div class="kpi-subtext">7-day failure horizon predicted</div>
+          <div class="kpi-subtext">High or critical risk</div>
         </div>
 
         <div class="kpi-card anomalous">
-          <div class="kpi-label">ANOMALOUS DRIVES</div>
+          <div class="kpi-label">UNUSUAL BEHAVIOR</div>
           <div class="kpi-value">{{ summary.anomalous }}</div>
-          <div class="kpi-subtext">LSTM-AE telemetry deviation</div>
+          <div class="kpi-subtext">Drives flagged for review</div>
         </div>
 
         <div class="kpi-card not-scored">
-          <div class="kpi-label">NOT SCORED</div>
+          <div class="kpi-label">NOT ASSESSED</div>
           <div class="kpi-value">{{ summary.not_scored }}</div>
-          <div class="kpi-subtext">&lt; 14-day history required</div>
+          <div class="kpi-subtext">More telemetry may be needed</div>
         </div>
       </div>
 
@@ -141,30 +141,11 @@ import { AuthService } from '../../core/services/auth.service';
         <span>Clear one or more filters to see other drives.</span>
       </div>
 
-      <!-- Fleet Distribution Bar -->
-      <div class="card distribution-card" *ngIf="summary && summary.total > 0">
-        <div class="card-header">
-          <h3>Fleet Health Breakdown</h3>
-          <span class="note-label">Based on calibrated decision thresholds</span>
-        </div>
-        <div class="distribution-bar">
-          <div class="bar-segment healthy" [style.width.%]="(summary.healthy / summary.total) * 100" title="Healthy: {{ summary.healthy }}"></div>
-          <div class="bar-segment warning" [style.width.%]="(summary.warning / summary.total) * 100" title="Warning: {{ summary.warning }}"></div>
-          <div class="bar-segment high-risk" [style.width.%]="(summary.high_risk / summary.total) * 100" title="High Risk: {{ summary.high_risk }}"></div>
-        </div>
-        <div class="distribution-legend">
-          <div class="legend-item"><span class="legend-dot healthy"></span> Healthy ({{ summary.healthy }})</div>
-          <div class="legend-item"><span class="legend-dot warning"></span> Warning ({{ summary.warning }})</div>
-          <div class="legend-item"><span class="legend-dot high-risk"></span> High Risk ({{ summary.high_risk }})</div>
-          <div class="legend-item"><span class="legend-dot anomalous"></span> Anomalous Flagged ({{ summary.anomalous }})</div>
-        </div>
-      </div>
-
       <section class="card activity-card" aria-labelledby="activity-title">
         <div class="card-header activity-header">
           <div>
-            <h3 id="activity-title">Recent analysis activity</h3>
-            <p class="section-desc">Latest prediction results recorded for monitored drives.</p>
+            <h3 id="activity-title">Recent drive assessments</h3>
+            <p class="section-desc">Latest recorded risk and behavior results.</p>
           </div>
           <span class="activity-count" *ngIf="activity.length">{{ activity.length }} latest</span>
         </div>
@@ -175,7 +156,7 @@ import { AuthService } from '../../core/services/auth.service';
           <button type="button" class="text-button" (click)="refreshDashboard()">Retry</button>
         </div>
         <div *ngIf="!activityLoading && !activityError && !activity.length" class="activity-state empty-activity">
-          {{ hasActiveFilters ? 'No prediction runs match the selected filters.' : 'No prediction runs have been recorded yet.' }}
+          {{ hasActiveFilters ? 'No assessments match the selected filters.' : 'No drive assessments have been recorded yet.' }}
         </div>
 
         <ol *ngIf="activity.length" class="activity-list">
@@ -186,9 +167,9 @@ import { AuthService } from '../../core/services/auth.service';
               <span>{{ item.drive_name }}</span>
             </div>
             <div class="activity-result">
-              <span class="activity-kind">{{ item.kind }}</span>
+          <span class="activity-kind">{{ assessmentKind(item) }}</span>
               <span class="badge" [class.badge-healthy]="item.outcome === 'LOW' || item.outcome === 'Normal'" [class.badge-warning]="item.outcome === 'MEDIUM'" [class.badge-high_risk]="item.outcome === 'HIGH' || item.outcome === 'CRITICAL'" [class.badge-anomaly]="item.outcome === 'Anomaly detected'">
-                {{ item.outcome }}
+                {{ assessmentOutcome(item) }}
               </span>
             </div>
             <time [attr.datetime]="item.created_at">{{ item.created_at | date:'medium' }}</time>
@@ -200,10 +181,8 @@ import { AuthService } from '../../core/services/auth.service';
       <div class="card table-card">
         <div class="card-header">
           <div>
-            <h3>Top At-Risk Drives</h3>
-            <p class="section-desc">
-              Drives ranked by failure-risk score. Note: The score is a relative ranking index, not an absolute probability.
-            </p>
+          <h3>Drives needing attention</h3>
+            <p class="section-desc">Priority index is a relative ranking, not a probability.</p>
           </div>
           <a routerLink="/drives" class="btn btn-secondary btn-sm">View All {{ summary?.total }} Drives →</a>
         </div>
@@ -213,12 +192,12 @@ import { AuthService } from '../../core/services/auth.service';
             <thead>
               <tr>
                 <th>Drive Serial / ID</th>
-                <th>Model</th>
+                <th>Drive model</th>
                 <th>Datacenter</th>
                 <th>Status</th>
-                <th>Failure Risk Level</th>
-                <th>Risk Ranking Score</th>
-                <th>Anomaly Status</th>
+                <th>Drive failure risk</th>
+                <th>Priority index</th>
+                <th>Unusual behavior</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -233,7 +212,7 @@ import { AuthService } from '../../core/services/auth.service';
                 <td><span class="dc-chip">{{ drive.datacenter || 'N/A' }}</span></td>
                 <td>
                   <span class="badge" [class.badge-healthy]="drive.status === 'HEALTHY'" [class.badge-warning]="drive.status === 'WARNING'" [class.badge-high_risk]="drive.status === 'HIGH_RISK'">
-                    {{ drive.status }}
+                    {{ statusLabel(drive.status) }}
                   </span>
                 </td>
                 <td>
@@ -243,7 +222,7 @@ import { AuthService } from '../../core/services/auth.service';
                     [class.badge-high]="drive.risk_level === 'HIGH'"
                     [class.badge-critical]="drive.risk_level === 'CRITICAL'"
                     [class.badge-neutral]="!drive.risk_level">
-                    {{ drive.risk_level || 'NOT SCORED' }}
+                    {{ riskLabel(drive.risk_level) }}
                   </span>
                 </td>
                 <td>
@@ -254,13 +233,13 @@ import { AuthService } from '../../core/services/auth.service';
                 </td>
                 <td>
                   <span *ngIf="drive.anomaly_evaluated && drive.is_anomalous" class="badge badge-anomaly">
-                    ANOMALOUS
+                    Flagged
                   </span>
                   <span *ngIf="drive.anomaly_evaluated && !drive.is_anomalous" class="badge badge-neutral">
-                    NORMAL
+                    Not flagged
                   </span>
                   <span *ngIf="!drive.anomaly_evaluated" class="badge badge-neutral">
-                    NOT EVALUATED
+                    Not assessed
                   </span>
                 </td>
                 <td>
@@ -449,58 +428,6 @@ import { AuthService } from '../../core/services/auth.service';
         .kpi-subtext {
           font-size: 0.75rem;
           color: var(--text-muted);
-        }
-      }
-    }
-
-    .distribution-card {
-      .card-header {
-        margin-bottom: 0.75rem;
-        .note-label {
-          font-size: 0.75rem;
-          color: var(--text-muted);
-        }
-      }
-
-      .distribution-bar {
-        height: 14px;
-        width: 100%;
-        background: #f1f5f9;
-        border-radius: 9999px;
-        display: flex;
-        overflow: hidden;
-        margin-bottom: 1rem;
-
-        .bar-segment {
-          height: 100%;
-          transition: width 0.3s ease;
-          &.healthy { background: #10b981; }
-          &.warning { background: #f59e0b; }
-          &.high-risk { background: #ef4444; }
-        }
-      }
-
-      .distribution-legend {
-        display: flex;
-        gap: 1.5rem;
-        flex-wrap: wrap;
-
-        .legend-item {
-          display: flex;
-          align-items: center;
-          gap: 0.4rem;
-          font-size: 0.8rem;
-          color: var(--text-main);
-
-          .legend-dot {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            &.healthy { background: #10b981; }
-            &.warning { background: #f59e0b; }
-            &.high-risk { background: #ef4444; }
-            &.anomalous { background: #6366f1; }
-          }
         }
       }
     }
@@ -736,5 +663,22 @@ export class OverviewComponent implements OnInit {
   percent(val: number): string {
     if (!this.summary || this.summary.total === 0) return '0';
     return ((val / this.summary.total) * 100).toFixed(1);
+  }
+
+  statusLabel(status: string): string {
+    return status === 'HIGH_RISK' ? 'High risk' : status === 'WARNING' ? 'Needs attention' : 'Healthy';
+  }
+
+  riskLabel(level: string | null): string {
+    return level ? level.charAt(0) + level.slice(1).toLowerCase() : 'Not assessed';
+  }
+
+  assessmentKind(item: DashboardActivityItem): string {
+    return item.kind === 'Failure risk' ? 'Drive failure risk' : 'Unusual behavior';
+  }
+
+  assessmentOutcome(item: DashboardActivityItem): string {
+    if (item.kind === 'Anomaly detection') return item.outcome === 'Anomaly detected' ? 'Flagged' : 'Not flagged';
+    return this.riskLabel(item.outcome);
   }
 }
