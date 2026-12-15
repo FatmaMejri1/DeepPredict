@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: deeppredict
+  labels:
+    app.kubernetes.io/part-of: deeppredict
+
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: postgresql-connectivity-check
+  namespace: deeppredict
+  labels:
+    app.kubernetes.io/name: postgresql-connectivity-check
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: pg-isready
+      image: postgres:18.7-alpine3.24
+      imagePullPolicy: IfNotPresent
+      command:
+        - pg_isready
+        - --host=host.docker.internal
+        - --port=5433
+        - --username=postgres
+        - --timeout=5
+      resources:
+        requests:
+          cpu: 25m
+          memory: 32Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL

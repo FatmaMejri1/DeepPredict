@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: deeppredict-runtime
+data:
+  DB_ENGINE: postgres
+  DJANGO_DEBUG: "False"
+  DJANGO_SECURE_SSL_REDIRECT: "False"
+  DJANGO_SECURE_HSTS_SECONDS: "0"
+  DJANGO_TRUST_PROXY_SSL_HEADER: "True"
