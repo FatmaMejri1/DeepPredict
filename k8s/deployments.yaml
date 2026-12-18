@@ -1,0 +1,312 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-service
+  labels:
+    app.kubernetes.io/name: ai-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ai-service
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: ai-service
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ai-service
+          image: ghcr.io/fatmamejri1/deeppredict-ai-service:f1013f4c77b80de4db0f1e8e690ac3968aaac2d5
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8001
+              protocol: TCP
+          env:
+            - name: HOME
+              value: /tmp
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 500m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels:
+    app.kubernetes.io/name: backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: backend
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: collect-static
+          image: ghcr.io/fatmamejri1/deeppredict-backend:f1013f4c77b80de4db0f1e8e690ac3968aaac2d5
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - manage.py
+            - collectstatic
+            - --noinput
+          envFrom:
+            - configMapRef:
+                name: deeppredict-runtime
+            - secretRef:
+                name: deeppredict-runtime
+          env:
+            - name: POSTGRES_HOST
+              value: host.docker.internal
+            - name: POSTGRES_PORT
+              value: "5433"
+            - name: INFERENCE_SERVICE_URL
+              value: http://ai-service:8001
+            - name: AI_ARTIFACTS_DIR
+              value: /app/model-config
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: static-assets
+              mountPath: /app/staticfiles
+            - name: model-config
+              mountPath: /app/model-config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: backend
+          image: ghcr.io/fatmamejri1/deeppredict-backend:f1013f4c77b80de4db0f1e8e690ac3968aaac2d5
+          imagePullPolicy: IfNotPresent
+          command:
+            - /bin/sh
+          args:
+            - -c
+            - >-
+              mkdir -p "$PROMETHEUS_MULTIPROC_DIR" &&
+              rm -f "$PROMETHEUS_MULTIPROC_DIR"/* &&
+              exec gunicorn config.wsgi:application --bind 0.0.0.0:8000
+              --workers 2 --timeout 60
+          envFrom:
+            - configMapRef:
+                name: deeppredict-runtime
+            - secretRef:
+                name: deeppredict-runtime
+          env:
+            - name: POSTGRES_HOST
+              value: host.docker.internal
+            - name: POSTGRES_PORT
+              value: "5433"
+            - name: INFERENCE_SERVICE_URL
+              value: http://ai-service:8001
+            - name: AI_ARTIFACTS_DIR
+              value: /app/model-config
+            - name: PROMETHEUS_MULTIPROC_DIR
+              value: /tmp/prometheus-multiproc
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 24
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 2
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: static-assets
+              mountPath: /app/staticfiles
+            - name: model-config
+              mountPath: /app/model-config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: static-assets
+          persistentVolumeClaim:
+            claimName: deeppredict-static-assets
+        - name: model-config
+          configMap:
+            name: deeppredict-ai-config
+            items:
+              - key: config.json
+                path: config.json
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  labels:
+    app.kubernetes.io/name: frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: frontend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: frontend
+    spec:
+      automountServiceAccountToken: false
+      imagePullSecrets:
+        - name: ghcr-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: frontend
+          image: ghcr.io/fatmamejri1/deeppredict-frontend:f1013f4c77b80de4db0f1e8e690ac3968aaac2d5
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: static-assets
+              mountPath: /usr/share/nginx/html/static
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: static-assets
+          persistentVolumeClaim:
+            claimName: deeppredict-static-assets
+            readOnly: true
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

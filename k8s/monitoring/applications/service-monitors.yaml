@@ -1,0 +1,42 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: deeppredict-backend
+  labels:
+    release: monitoring
+    app.kubernetes.io/part-of: deeppredict-monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - deeppredict
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: backend
+  jobLabel: app.kubernetes.io/name
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
+
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: deeppredict-ai-service
+  labels:
+    release: monitoring
+    app.kubernetes.io/part-of: deeppredict-monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - deeppredict
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: ai-service
+  jobLabel: app.kubernetes.io/name
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s
